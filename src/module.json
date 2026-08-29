@@ -30,12 +30,16 @@
             {"level":"mg_esp","label":"MG / ESP"},
             {"level":"patchbay","label":"Patchbay"},
             {"level":"modern","label":"Modern"}
-          ]
+          ,
+            { "key": "mg_freq", "short_name": "Freq" }]
         },
         "patch": {
           "name": "Patch",
           "knobs": ["preset","rnd_patch","mutate","rnd_mod","reset_patch","octave","master_tune","portamento"],
-          "params": ["preset","rnd_patch","mutate","rnd_mod","reset_patch","octave","master_tune","portamento","trigger"]
+          "params": ["preset","rnd_patch","mutate","rnd_mod","reset_patch","octave","master_tune","portamento","trigger",
+        { "key": "rnd_patch", "short_name": "Rnd" },
+        { "key": "rnd_mod", "short_name": "Mod" },
+        { "key": "reset_patch", "short_name": "Reset" }]
         },
         "vcos": {
           "name": "VCO 1+2",
@@ -43,12 +47,19 @@
           "params": [
             "v1_wave","v2_wave","v1_pw","v2_fine","v1_pitch","v2_pitch","portamento","master_tune",
             "v2_sync","v2_xmod"
-          ]
+          ,
+            { "key": "v1_wave", "short_name": "V1 WAV" },
+            { "key": "v2_wave", "short_name": "V2 WAV" },
+            { "key": "v1_pitch", "short_name": "Sca 1" },
+            { "key": "v2_pitch", "short_name": "Sca 2" }]
         },
         "mixer": {
           "name": "Mixer",
           "knobs": ["mix_v1","mix_v2","vco_mg","vco_eg","mix_esp","mix_sub","mix_noise","mix_fb"],
-          "params": ["mix_v1","mix_v2","vco_mg","vco_eg","mix_esp","mix_sub","mix_noise","noise_color","mix_fb"]
+          "params": ["mix_v1","mix_v2","vco_mg","vco_eg","mix_esp","mix_sub","mix_noise","noise_color","mix_fb",
+        { "key": "vco_mg", "short_name": "EXT" },
+        { "key": "vco_eg", "short_name": "EG1" },
+        { "key": "mix_esp", "short_name": "Aud" }]
         },
         "filter": {
           "name": "Filter",
@@ -66,7 +77,11 @@
           "params": [
             "mg_freq","mg_shape","esp_in_gain","esp_lo_cut","esp_hi_cut","esp_cv_adj","esp_threshold",
             "mg_depth","mg_pw","esp_pitch_slew","esp_env_atk","esp_env_rel","esp_aud_mix","esp_pitch_mode","esp_gate_pol"
-          ]
+          ,
+            { "key": "mg_freq", "short_name": "Freq" },
+            { "key": "mg_shape", "short_name": "Shape" },
+            { "key": "esp_in_gain", "short_name": "Sig" },
+            { "key": "mg_pw", "short_name": "PW" }]
         },
         "patchbay": {
           "name": "Patchbay",
@@ -74,7 +89,13 @@
           "params": [
             "pb_kbd_cv","pb_total","pb_freq","pb_hpf_cv","pb_lpf_cv","pb_vca_in","pb_vco2_cv","pb_ext_sig",
             "pb_pwm_in","pb_eg1_trig","pb_eg12_trig"
-          ]
+          ,
+            { "key": "pb_kbd_cv", "short_name": "KBD In" },
+            { "key": "pb_freq", "short_name": "Freq" },
+            { "key": "pb_hpf_cv", "short_name": "HPF" },
+            { "key": "pb_lpf_cv", "short_name": "LPF" },
+            { "key": "pb_vca_in", "short_name": "Initial" },
+            { "key": "pb_vco2_cv", "short_name": "VCO 2" }]
         },
         "modern": {
           "name": "Modern",
@@ -82,7 +103,10 @@
           "params": [
             "drift","drive","key_track","ms10_mode","v1_drift","v2_drift","mw_mg","mw_filt",
             "filter_mode","x_mod_amt","v2_pw","v2_detune","vel_amt"
-          ]
+          ,
+            { "key": "ms10_mode", "short_name": "MS 10" },
+            { "key": "v1_drift", "short_name": "V1" },
+            { "key": "v2_drift", "short_name": "V2" }]
         }
       }
     },
