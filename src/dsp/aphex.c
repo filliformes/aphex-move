@@ -2033,6 +2033,14 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
         #define ST_I(k, v) n += snprintf(buf + n, buf_len - n, k "=%d\n",   (int)(v))
         #define ST_S(k, v) n += snprintf(buf + n, buf_len - n, k "=%s\n",   (v))
 
+        /* Preset FIRST: applying it runs apply_preset()->apply_init_preset()
+         * which RESETS every p_* / VCO / mix / filter field to defaults. If any
+         * other key were restored before this line, the preset would clobber it.
+         * Emitting preset as line 1 guarantees the individually-restored values
+         * below win. (Serialized as the enum index; parse_enum strcmp-first then
+         * atoi, so the bare integer round-trips to the same preset.) */
+        ST_I("preset",       inst->p_preset);
+
         /* Performance */
         ST_F("drive",        inst->p_drive);
         ST_F("vel_amt",      inst->p_vel_amt);
@@ -2041,12 +2049,18 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
         ST_F("portamento",   inst->p_glide);
         ST_F("volume",       inst->p_volume);
         ST_I("octave",       inst->p_octave);
-        ST_I("preset",       inst->p_preset);
         ST_F("master_tune",  inst->p_master_tune);
         ST_F("drift",        inst->p_drift);
 
         /* VCO 1 */
-        ST_F("v1_pitch",     inst->v1_pitch);
+        /* v1_pitch is stored as a SEMITONE offset, but its setter parses a SCALE
+         * enum NAME ("32'".."4'") and re-applies (idx-2)*12. Emitting the raw
+         * semitone float here made the setter re-interpret e.g. "-12" as an enum
+         * index -> (-12-2)*12 = -168 st (near-silent), corrupting every non-8'
+         * patch on reload. Emit the matching SCALE NAME (same mapping the direct
+         * get_param("v1_pitch") uses) so the setter's enum path restores the
+         * correct octave. 8' is the 0-semitone reference => name idx = st/12 + 2. */
+        ST_S("v1_pitch",     V1_SCALE_NAMES[clampi((int)roundf(inst->v1_pitch / 12.0f) + 2, 0, 3)]);
         ST_F("v1_fine",      inst->v1_fine);
         ST_I("v1_wave",      inst->v1_wave);
         ST_F("v1_pw",        inst->v1_pw);
@@ -2056,12 +2070,21 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
         ST_F("v1_drift",     inst->v1_drift);
 
         /* VCO 2 */
-        ST_F("v2_pitch",     inst->v2_pitch);
+        /* Same fix as v1_pitch: v2 SCALE names are ["16'","8'","4'","2'"] with
+         * setter (idx-1)*12, so 8' is the 0-semitone reference => name idx =
+         * st/12 + 1. Emit the SCALE NAME, not the raw semitone float. */
+        ST_S("v2_pitch",     V2_SCALE_NAMES[clampi((int)roundf(inst->v2_pitch / 12.0f) + 1, 0, 3)]);
         ST_F("v2_fine",      inst->v2_fine);
         ST_I("v2_wave",      inst->v2_wave);
         ST_F("v2_pw",        inst->v2_pw);
         ST_I("v2_sync",      inst->v2_sync);
-        ST_F("v2_xmod",      inst->v2_xmod);
+        /* X-Mod depth lives in inst->v2_xmod as a CONTINUOUS 0..1 value (the
+         * Modern x_mod_amt control writes it raw; the binary v2_xmod FM switch is
+         * just a quantized view of the same field). Saving it under the on/off
+         * "v2_xmod" key was lossy: that setter is parse_enum(ON_OFF) -> atoi, so
+         * a fractional depth like 0.35 restored as 0. Serialize under x_mod_amt,
+         * whose setter is a raw clampf(atof), preserving the exact depth. */
+        ST_F("x_mod_amt",    inst->v2_xmod);
         ST_F("v2_detune",    inst->v2_detune);
         ST_F("v2_drift",     inst->v2_drift);
 
