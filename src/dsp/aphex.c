@@ -2600,7 +2600,7 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
      * per second for nothing). */
     int   glide_on  = inst->p_glide > 0.001f;
     float glide_amt = glide_on
-        ? (1.0f - expf(-1.0f / (inst->p_glide * 2.0f * SAMPLE_RATE + 1.0f)))
+        ? (1.0f - expf(-1.0f / (inst->p_glide * (1.0f / 3.0f) * SAMPLE_RATE + 1.0f))   /* 95 % of the way in the time shown */)
         : 1.0f;
     float sh_coef   = (inst->sh_smooth > 0.001f)
         ? (1.0f - expf(-1.0f / (inst->sh_smooth * 0.05f * SAMPLE_RATE + 1.0f)))
