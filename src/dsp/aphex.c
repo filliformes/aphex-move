@@ -2300,14 +2300,14 @@ static inline float jack_total(synth_t *inst, int sel, float mg_tri, float sh,
 static inline float jack_vco_freq(synth_t *inst, int sel, float sh, float noise_smoothed) {
     voice_t *v = &inst->voice;
     switch (sel) {
-        case 0:  return v->e1 * 2.0f - 1.0f;              /* Default: EG1 */
-        case 1:  return v->e2 * 2.0f - 1.0f;              /* EG2 */
+        case 0:  return v->e1;                            /* Default: EG1 (unipolar, like the filter jacks) */
+        case 1:  return v->e2;                            /* EG2 (unipolar) */
         case 2:  return inst->esp_env_smoothed * 2.0f - 1.0f;
         case 3:  return inst->mod_wheel * 2.0f - 1.0f;
         case 4:  return sh;
         case 5:  return noise_smoothed;
         case 6:  return 0.0f;                             /* None */
-        default: return v->e1 * 2.0f - 1.0f;
+        default: return v->e1;
     }
 }
 
