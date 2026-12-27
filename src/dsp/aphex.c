@@ -2248,7 +2248,7 @@ static inline void env2_step_hadsr(voice_t *v, float hold, float atk, float dcy,
             if (v->e2 <= sus) { v->e2 = sus; v->e2_stage = 3; }
             break;
         }
-        case 3: break;  /* Sustain */
+        case 3: v->e2 += 0.002f * (sus - v->e2); break;  /* Sustain: follows its knob, 11 ms */
         case 4: { /* Release — linear */
             float rate = 1.0f / (rel * SAMPLE_RATE);
             v->e2 -= rate;
