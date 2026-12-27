@@ -2405,13 +2405,32 @@ static inline float jack_ext_sig(synth_t *inst, int sel,
     }
 }
 
+/* ESP pitch CV in octaves from C4. CV Adj trims it by up to one semitone each way (0.5 = in tune). */
+static inline float esp_cv_octaves(const synth_t *inst) {
+    return inst->esp_pitch_smoothed * 4.0f + (inst->esp_cv_adjust - 0.5f) * (2.0f / 12.0f);
+}
+/* KBD CV IN: whatever is patched here replaces the keyboard as the pitch of both VCOs. */
+static inline float jack_kbd_freq(const synth_t *inst, int sel, float sh) {
+    const voice_t *v = &inst->voice;
+    float oct;
+    switch (sel) {
+        case 1:  oct = esp_cv_octaves(inst); break;                          /* ESP CV */
+        case 2:  oct = (inst->mod_wheel * 2.0f - 1.0f) * 2.0f; break;        /* Wheel: +-2 octaves */
+        case 3:  oct = sh * 2.0f; break;                                     /* S&H: +-2 octaves */
+        case 4:  oct = (v->active && v->e2_stage < 4) ? 1.0f : 0.0f; break;  /* Trig CV: up an octave while the gate is on */
+        case 5:  oct = 0.0f; break;                                          /* None: C4 */
+        default: return v->freq;                                             /* Normal: the keyboard */
+    }
+    return 261.63f * fast_exp2(oct + (float)inst->p_octave);
+}
+
 /* VCO 2 CV IN — separate Hz/V into VCO 2 only.
  * Returns ±1 (semitones × 12 = ±1 octave at full scale). */
 static inline float jack_vco2_cv(synth_t *inst, int sel, float sh, float noise_smoothed) {
     voice_t *v = &inst->voice;
     switch (sel) {
         case 0:  return 0.0f;                             /* None (default) */
-        case 1:  return inst->esp_pitch_smoothed;         /* ESP CV */
+        case 1:  return esp_cv_octaves(inst);             /* ESP CV, 1 octave per octave */
         case 2:  return inst->mod_wheel * 2.0f - 1.0f;    /* Wheel */
         case 3:  return sh;
         case 4:  return noise_smoothed;
@@ -2509,7 +2528,9 @@ static void update_esp(synth_t *inst, const int16_t *audio_in, int frames) {
             if (found && tau > 0.0f) {
                 float hz = SAMPLE_RATE / tau;
                 /* Convert to V/oct-style CV: log2(hz / C4), scaled ±2 oct → ±0.5 */
-                inst->esp_pitch_raw = log2f(hz / 261.63f) * 0.25f;
+                float oct = log2f(hz / 261.63f);
+                if (inst->esp_pitch_mode == 2) oct = roundf(oct * 12.0f) * (1.0f / 12.0f);   /* Quantized */
+                inst->esp_pitch_raw = oct * 0.25f;
             }
         }
         /* Smooth pitch CV (slew = 0.001 .. 0.011 per sample) */
@@ -2753,8 +2774,9 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
         v2_semi += (vco_mod_mgtext + vco_mod_eg1ext) * 12.0f
                  + jack_vco2_cv_sig * 12.0f;
 
-        float v1_freq = v->freq * fast_exp2(v1_semi * (1.0f / 12.0f));
-        float v2_freq = v->freq * fast_exp2(v2_semi * (1.0f / 12.0f));
+        float kbd_freq = jack_kbd_freq(inst, inst->pb_jack[0], sh);
+        float v1_freq = kbd_freq * fast_exp2(v1_semi * (1.0f / 12.0f));
+        float v2_freq = kbd_freq * fast_exp2(v2_semi * (1.0f / 12.0f));
         if (inst->v2_xmod > 0.001f) {
             /* Cross-mod: VCO1 modulates VCO2 frequency */
             v2_freq *= 1.0f + inst->v2_xmod * 0.5f * sinf(inst->v1_pwm_phase * TWO_PI);
