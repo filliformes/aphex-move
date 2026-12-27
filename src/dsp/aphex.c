@@ -2667,7 +2667,7 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
         /* Slow filtered noise (modulation source — separate from audio noise) */
         float noise_mod = rand_b(&inst->rng);
         inst->sh_smoothed += 0.001f * (noise_mod - inst->sh_smoothed);
-        float noise_smoothed = inst->sh_smoothed * 3.0f;
+        float noise_smoothed = inst->sh_smoothed * 26.0f;   /* the low-pass keeps 2 % of the noise: this gives 0.33 RMS */
 
         /* === EG TRIG IN jacks — rising-edge retrigger (MS-20 FS panel feature) ===
          * EG 1 TRIG IN retriggers EG 1 only; EG 1+2 TRIG IN retriggers both.
