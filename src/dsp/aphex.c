@@ -166,6 +166,7 @@ typedef struct {
 
     float  phase1, phase2;  /* oscillator phases 0..1 */
     float  sub_state;       /* +1/-1 sub-osc divide-by-2 */
+    float  sync_y1;         /* VCO 2 one sample ago, still open to the hard-sync correction */
     int    last_p1_wrap;    /* used for sync */
 
     int    e1_stage, e2_stage;
@@ -456,6 +457,12 @@ static inline float polyblamp(float t, float dt) {
 }
 
 /* ── Oscillators ─────────────────────────────────────────────────────────── */
+
+/* VCO 2 without band-limiting, for the height of the hard-sync step */
+static inline float osc2_naive(int wave2, float phase, float pw) {
+    if (wave2 == 1 || wave2 == 2) return phase < (wave2 == 1 ? 0.5f : clampf(pw, 0.05f, 0.95f)) ? 1.0f : -1.0f;
+    return 2.0f * phase - 1.0f;
+}
 
 static float osc_render(int wave, float phase, float dt, float pw) {
     /* phase in [0,1), dt = freq/SR */
@@ -2810,13 +2817,18 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
         if (v->phase1 >= 1.0f) { v->phase1 -= 1.0f; v->last_p1_wrap = 1; } else { v->last_p1_wrap = 0; }
         if (v->phase1 < 0.0f)  { v->phase1 += 1.0f; }  /* guard against negative jitter at low freq */
 
+        float p2_before = v->phase2, sync_f = -1.0f, sync_old = 0.0f;
         v->phase2 += dt2 + jit2;
         if (v->phase2 >= 1.0f) v->phase2 -= 1.0f;
         if (v->phase2 < 0.0f)  v->phase2 += 1.0f;
 
         /* Hard sync: reset phase2 when VCO1 wraps and the v2_sync switch is on */
         if (inst->v2_sync && v->last_p1_wrap) {
-            v->phase2 = 0.0f;
+            sync_f   = dt1 > 1e-9f ? clampf(v->phase1 / dt1, 0.0f, 1.0f) : 0.0f;   /* how long ago VCO1 wrapped, in samples */
+            sync_old = p2_before + dt2 * (1.0f - sync_f);
+            sync_old -= floorf(sync_old);
+            v->phase2 = sync_f * dt2;
+            v->phase2 -= floorf(v->phase2);
         }
 
         /* Sub-osc: divide-by-2 on VCO1 */
@@ -2857,6 +2869,19 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
                 case 2:  osc2 = osc_render(2, v->phase2, dt2, pw2);    break; /* Pulse */
                 case 3:  osc2 = osc_render(1, v->phase2, dt2, pw2);    break; /* Ring (under-saw) */
                 default: osc2 = osc_render(1, v->phase2, dt2, pw2);    break;
+            }
+            if (inst->v2_sync) {
+                /* polyBLEP with the real step height, at the real time of the reset. The sample
+                 * before it needs a share too, so VCO 2 comes out one sample late while synced. */
+                float before = 0.0f;
+                if (sync_f >= 0.0f) {
+                    float h = 0.5f * (osc2_naive(inst->v2_wave, 0.0f, pw2) - osc2_naive(inst->v2_wave, sync_old, pw2));
+                    osc2   = osc2_naive(inst->v2_wave, v->phase2, pw2) - h * (1.0f - sync_f) * (1.0f - sync_f);
+                    before = h * sync_f * sync_f;
+                }
+                float y = v->sync_y1 + before;
+                v->sync_y1 = osc2;
+                osc2 = y;
             }
         }
 
