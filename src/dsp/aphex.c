@@ -2787,7 +2787,7 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
         float v2_freq = kbd_freq * fast_exp2(v2_semi * (1.0f / 12.0f));
         if (inst->v2_xmod > 0.001f) {
             /* Cross-mod: VCO1 modulates VCO2 frequency */
-            v2_freq *= 1.0f + inst->v2_xmod * 0.5f * sinf(inst->v1_pwm_phase * TWO_PI);
+            v2_freq *= 1.0f + inst->v2_xmod * 0.5f * sinf(v->phase1 * TWO_PI);
         }
 
         /* MS-10 mode: silence VCO 2 entirely (one-VCO synth) */
