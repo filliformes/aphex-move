@@ -1550,9 +1550,10 @@ static void apply_mutate(synth_t *inst) {
         float *p = pool[idx];
         float offset = rand_b(&inst->rng) * 0.2f;   /* ±20% */
         float v = *p * (1.0f + offset);
-        /* Clamp to common-sense range — params here are all 0..1 or -1..1.
-         * We don't know which, but clamping to [-1, 1] is safe for both. */
-        *p = clampf(v, -1.0f, 1.0f);
+        /* 0..1 or -1..1 for the levels; the envelope times are in seconds, up to 6. */
+        int is_time = p == &inst->e1_atk || p == &inst->e1_rel || p == &inst->e2_atk
+                   || p == &inst->e2_dcy || p == &inst->e2_rel;
+        *p = is_time ? clampf(v, 0.001f, 6.0f) : clampf(v, -1.0f, 1.0f);
     }
 }
 
