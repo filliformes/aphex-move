@@ -2832,10 +2832,13 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
         }
 
         /* Sub-osc: divide-by-2 on VCO1 */
-        if (v->last_p1_wrap) inst->v1_pwm_phase = 0.0f;
+        if (v->sub_state == 0.0f) v->sub_state = 1.0f;
+        if (v->last_p1_wrap) { inst->v1_pwm_phase = 0.0f; v->sub_state = -v->sub_state; }
         inst->v1_pwm_phase += dt1 * 0.5f;
         if (inst->v1_pwm_phase >= 1.0f) inst->v1_pwm_phase -= 1.0f;
-        float sub = (inst->v1_pwm_phase < 0.5f) ? 1.0f : -1.0f;
+        /* square at half the pitch: it flips on each VCO1 wrap, polyBLEP on both sides of the edge */
+        float sub_edge = polyblep(v->phase1, dt1);
+        float sub = v->sub_state * (v->phase1 < dt1 ? 1.0f + sub_edge : 1.0f - sub_edge);
 
         /* PW with PWM mod — jack_pwm_sig is the MS-20 PWM IN jack signal. */
         float pw1 = inst->v1_pw + inst->v1_pwm_depth * mg_tri * 0.4f + jack_pwm_sig * 0.3f;
