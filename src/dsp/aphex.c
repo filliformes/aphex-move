@@ -281,6 +281,8 @@ typedef struct {
     /* YIN scratch — cumulative mean normalized difference function (CMNDF).
      * Sized to TAU_MAX, the longest period we search for (512 → ~86 Hz floor). */
     float esp_yin_cmndf[512];
+    float esp_yin_lin[1024 + 512];   /* linear copy the search works on, 1/8 of it per block */
+    float esp_yin_sum;
     /* Last raw line-in sample (for ESP routing) */
     float esp_audio_last;
 
@@ -2485,14 +2487,20 @@ static void update_esp(synth_t *inst, const int16_t *audio_in, int frames) {
 
     /* Pitch tracker — YIN (de Cheveigné & Kawahara 2002), see yin.h.
      * Range: τ ∈ [30, 512] = ~86 Hz to ~1.47 kHz at 44.1 kHz. */
-    if (inst->esp_pitch_mode > 0) {
-        inst->esp_pitch_counter++;
-        if (inst->esp_pitch_counter >= 8) {  /* update every 8 blocks ≈ 23ms */
-            inst->esp_pitch_counter = 0;
+    /* Only a jack set to ESP CV hears the result (0 = KBD CV, 1 = T.EXT, 8 = VCO 2 CV). */
+    int cv_used = inst->pb_jack[0] == 1 || inst->pb_jack[1] == 2 || inst->pb_jack[8] == 1;
+    if (inst->esp_pitch_mode > 0 && cv_used) {
+        /* One search per 8 blocks (23 ms), 64 lags per block: no single block pays for it all. */
+        int k = inst->esp_pitch_counter;
+        if (k == 0)
+            for (int j = 0; j < 1536; j++)
+                inst->esp_yin_lin[j] = inst->esp_buf[(inst->esp_buf_pos - 1536 + j) & 2047];
+        yin_slice(inst->esp_yin_lin, 1024, k ? k * 64 : 1, k * 64 + 64,
+                  &inst->esp_yin_sum, inst->esp_yin_cmndf);
+        inst->esp_pitch_counter = (k + 1) & 7;
+        if (k == 7) {
             float tau = 0.0f;
-            int found = yin_analyze(inst->esp_buf, inst->esp_buf_pos, 2047,
-                                    1024, 30, 512, 0.15f,
-                                    inst->esp_yin_cmndf, &tau);
+            int found = yin_pick(30, 512, 0.15f, inst->esp_yin_cmndf, &tau);
             if (found && tau > 0.0f) {
                 float hz = SAMPLE_RATE / tau;
                 /* Convert to V/oct-style CV: log2(hz / C4), scaled ±2 oct → ±0.5 */

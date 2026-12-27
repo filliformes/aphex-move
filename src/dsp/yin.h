@@ -27,15 +27,13 @@
 #include <math.h>
 
 /**
- * yin_analyze — single-shot pitch detection on a circular buffer.
+ * Pitch detection in two parts: yin_slice (the heavy part, a few lags at a time), then
+ * yin_pick once every lag up to tau_max is done.
  *
- * @param buf         Circular sample buffer of length buf_len (must be power of 2)
- * @param buf_pos     Most-recent write position (next sample would land here)
- * @param buf_mask    buf_len - 1 (e.g. 2047 for a 2048-sample buffer)
  * @param window      Analysis window length W (e.g. 1024)
  * @param tau_min     Minimum lag (sets max detectable freq = sr / tau_min)
  * @param tau_max     Maximum lag (sets min detectable freq = sr / tau_max).
- *                    Buffer must be ≥ window + tau_max samples.
+ *                    lin must hold window + tau_max samples.
  * @param threshold   YIN absolute threshold, typically 0.10..0.15
  * @param scratch     Caller-provided scratch buffer of length tau_max,
  *                    used to hold CMNDF values
@@ -43,33 +41,31 @@
  *                    otherwise unchanged
  * @return            1 if pitch found, 0 if no convincing pitch
  */
-static inline int yin_analyze(
-    const float *buf, int buf_pos, int buf_mask,
-    int window, int tau_min, int tau_max,
-    float threshold,
-    float *scratch,
-    float *out_tau)
+/* One slice of steps 1+2 (d(τ) and CMNDF fused), lags t0..t1-1. `lin` is a linear copy of
+ * the last window+tau_max samples. The whole search is about half a million steps, far too
+ * much for one audio block, so the caller spreads it over several. Start with t0 = 1. */
+static inline void yin_slice(const float *lin, int window, int t0, int t1,
+                             float *running_sum, float *scratch)
 {
-    /* Start of the analysis window — far enough back that buf[start+W+tau_max] is valid */
-    int start = (buf_pos - (window + tau_max)) & buf_mask;
-
-    /* Step 1+2 fused: compute d(τ) and CMNDF in one pass. */
-    float running_sum = 0.0f;
-    scratch[0] = 1.0f;  /* By definition d'(0)=1 in YIN */
-    for (int tau = 1; tau < tau_max; tau++) {
+    if (t0 <= 1) { *running_sum = 0.0f; scratch[0] = 1.0f; }   /* d'(0)=1 in YIN */
+    for (int tau = t0; tau < t1; tau++) {
+        const float *b = lin + tau;
         float d = 0.0f;
         for (int j = 0; j < window; j++) {
-            float a = buf[(start + j) & buf_mask];
-            float b = buf[(start + j + tau) & buf_mask];
-            float diff = a - b;
+            float diff = lin[j] - b[j];
             d += diff * diff;
         }
-        running_sum += d;
-        scratch[tau] = (running_sum > 1e-9f)
-            ? d * (float)tau / running_sum
+        *running_sum += d;
+        scratch[tau] = (*running_sum > 1e-9f)
+            ? d * (float)tau / *running_sum
             : 1.0f;
     }
+}
 
+/* Steps 3+4: pick the period from a complete CMNDF. */
+static inline int yin_pick(int tau_min, int tau_max, float threshold,
+                           float *scratch, float *out_tau)
+{
     /* Step 3: smallest τ in [tau_min, tau_max-1) where d' < threshold and is
      * a local minimum (walk down while still descending). */
     int best_tau = -1;
