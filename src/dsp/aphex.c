@@ -2940,7 +2940,7 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
         inst->sm_lpf_reso += SMOOTH_20MS * (inst->lpf_reso - inst->sm_lpf_reso);
         inst->sm_hpf_reso += SMOOTH_20MS * (inst->hpf_reso - inst->sm_hpf_reso);
 
-        float lpf_cut_target = clampf(inst->sm_lpf_cut + kt * 0.5f
+        float lpf_cut_target = clampf(inst->sm_lpf_cut + kt * (1.0f / 9.8138f)   /* the knob spans log2(900) octaves */
                                       + lpf_mod
                                       + inst->mod_wheel * inst->mw_filt * 0.5f
                                       + drift_lpf_off, 0.0f, 1.0f);
