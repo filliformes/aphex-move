@@ -358,6 +358,8 @@ static inline float    rand_b(uint32_t *s) { return rand_f(s) * 2.0f - 1.0f; }
 static inline float clampf(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
 static inline int   clampi(int x, int lo, int hi)         { return x < lo ? lo : (x > hi ? hi : x); }
 
+static inline int not_finite(float x);
+
 /* Padé tanh approximation — analog warmth */
 static inline float fast_tanh(float x) {
     float x2 = x * x;
@@ -1579,6 +1581,7 @@ static int parse_enum(const char *val, const char **names, int n) {
 static void set_param(void *instance, const char *key, const char *val) {
     synth_t *inst = (synth_t *)instance;
     if (!key || !val) return;
+    if (not_finite((float)atof(val))) return;   /* "nan", "inf" */
 
     /* === Aliases for v0.2 module.json (MS-faithful + Modern layout) ===
      * These map the new canonical keys to the existing internal state fields
@@ -2515,6 +2518,29 @@ static void update_esp(synth_t *inst, const int16_t *audio_in, int frames) {
     }
 }
 
+/* -ffast-math removes x != x, so look at the bits. */
+static inline int not_finite(float x) {
+    uint32_t u; memcpy(&u, &x, 4);
+    return (u & 0x7f800000u) == 0x7f800000u;
+}
+/* A NaN in any of these would stay until the module is removed. Called when the output is not finite. */
+static void reset_audio_state(synth_t *inst) {
+    voice_t *v = &inst->voice;
+    k35_reset(&inst->k35_lpf_state); k35_reset(&inst->k35_hpf_state);
+    v->phase1 = v->phase2 = v->sm_vca = v->e1 = v->e2 = 0.0f; v->e1_stage = v->e2_stage = 5; v->active = 0;
+    if (not_finite(v->freq)) v->freq = v->freq_target;
+    inst->sm_lpf_cut = inst->lpf_cut; inst->sm_hpf_cut = inst->hpf_cut;
+    inst->sm_lpf_reso = inst->lpf_reso; inst->sm_hpf_reso = inst->hpf_reso;
+    inst->sm_drive = inst->p_drive; inst->sm_volume = inst->p_volume; inst->sm_mg_depth = inst->p_mg_depth;
+    inst->sm_v1_pitch = inst->v1_pitch + inst->v1_fine + inst->p_master_tune;
+    inst->sm_v2_pitch = inst->v2_pitch + inst->v2_fine + inst->v2_detune + inst->p_master_tune;
+    inst->v1_pwm_phase = inst->mg_phase = inst->sh_phase = inst->sh_value = inst->sh_smoothed = 0.0f;
+    inst->esp_lc_z = inst->esp_hc_z = inst->esp_env_smoothed = inst->esp_audio_last = 0.0f;
+    inst->esp_pitch_raw = inst->esp_pitch_smoothed = 0.0f;
+    memset(inst->pink_state, 0, sizeof inst->pink_state); memset(inst->esp_buf, 0, sizeof inst->esp_buf);
+    inst->out_dc_state = inst->out_xfmr_state = inst->out_lpf_state = inst->fb_sample = 0.0f;
+}
+
 static void render_block(void *instance, int16_t *out_lr, int frames) {
     synth_t *inst = (synth_t *)instance;
     voice_t *v = &inst->voice;
@@ -2739,8 +2765,8 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
             v2_freq = 0.0f;
         }
 
-        float dt1 = v1_freq * INV_SR;
-        float dt2 = v2_freq * INV_SR;
+        float dt1 = clampf(v1_freq * INV_SR, 0.0f, 0.45f);   /* above that the phase would never wrap back */
+        float dt2 = clampf(v2_freq * INV_SR, 0.0f, 0.45f);
 
         /* Advance phases.
          * Per-sample phase jitter models thermal noise in the 2SC1685S exp
@@ -2949,6 +2975,10 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
         int16_t s = (int16_t)(clampf(final, -1.0f, 1.0f) * 32767.0f);
         out_lr[i*2]     = s;
         out_lr[i*2+1]   = s;
+    }
+    if (not_finite(inst->out_lpf_state) || not_finite(inst->out_dc_state)) {
+        reset_audio_state(inst);
+        memset(out_lr, 0, sizeof(int16_t) * 2 * frames);
     }
 }
 
