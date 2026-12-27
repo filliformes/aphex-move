@@ -219,7 +219,8 @@ static inline void drift_block_update(drift_t *d, float drift_amount) {
      * α = exp(-2π·fc·block_dt). For fc ≈ 0.3 Hz, block_dt = 128/44100 ≈ 2.9 ms,
      * α ≈ 0.9945 — very smooth, low-frequency wander. */
     const float alpha = 0.9945f;
-    const float one_m_a = 1.0f - alpha;
+    /* sqrt(1 - a^2), not 1 - a: a low-pass this slow keeps only 5 % of the noise it is fed */
+    const float one_m_a = 0.10474f;
     /* Pitch drift target amplitude (cents) — scales with drift_amount */
     float pitch_amp = 12.0f * drift_amount;     /* up to ±12 cents */
     float lpf_amp   = 0.03f * drift_amount;     /* up to ±3% of cutoff range */
