@@ -2046,9 +2046,9 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
          * Trigger-style buttons (rnd_patch, mutate, reset_patch) and ephemeral
          * runtime state (smoothed shadows, voice phase) are omitted. */
         int n = 0;
-        #define ST_F(k, v) n += snprintf(buf + n, buf_len - n, k "=%.6f\n", (double)(v))
-        #define ST_I(k, v) n += snprintf(buf + n, buf_len - n, k "=%d\n",   (int)(v))
-        #define ST_S(k, v) n += snprintf(buf + n, buf_len - n, k "=%s\n",   (v))
+        #define ST_F(k, v) n += snprintf(n < buf_len ? buf + n : NULL, n < buf_len ? (size_t)(buf_len - n) : 0, k "=%.6f\n", (double)(v))
+        #define ST_I(k, v) n += snprintf(n < buf_len ? buf + n : NULL, n < buf_len ? (size_t)(buf_len - n) : 0, k "=%d\n",   (int)(v))
+        #define ST_S(k, v) n += snprintf(n < buf_len ? buf + n : NULL, n < buf_len ? (size_t)(buf_len - n) : 0, k "=%s\n",   (v))
 
         /* Preset FIRST: applying it runs apply_preset()->apply_init_preset()
          * which RESETS every p_* / VCO / mix / filter field to defaults. If any
@@ -2183,7 +2183,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
         #undef ST_F
         #undef ST_I
         #undef ST_S
-        return n;
+        return n < buf_len ? n : -1;   /* never hand back half a patch */
     }
 
     /* CRITICAL: -1 for unknown keys, NOT 0. Returning 0 breaks Master FX menu editing. */
