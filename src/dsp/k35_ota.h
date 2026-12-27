@@ -85,7 +85,7 @@ static inline float k35_ota_lpf_tick(k35_ota_t *f, float in, float cutoff_hz, fl
      * sqrt(reso) so the perceived resonance grows earlier. */
     float r = reso < 0.0f ? 0.0f : (reso > 1.0f ? 1.0f : reso);
     /* sqrt-shaped curve gives more action in the bottom 2/3 of the knob */
-    float K = sqrtf(r) * 1.99f;
+    float K = sqrtf(r) * 1.99f + (r > 0.95f ? (r - 0.95f) * 2.2f : 0.0f);   /* up to 2.1 at 100 % */
 
     float fc = cutoff_hz;
     float fc_max = sr * 0.49f;
@@ -142,7 +142,7 @@ static inline float k35_ota_lpf_tick(k35_ota_t *f, float in, float cutoff_hz, fl
  */
 static inline float k35_ota_hpf_tick(k35_ota_t *f, float in, float cutoff_hz, float reso, float sr) {
     float r = reso < 0.0f ? 0.0f : (reso > 1.0f ? 1.0f : reso);
-    float K = sqrtf(r) * 1.99f;
+    float K = sqrtf(r) * 1.99f + (r > 0.95f ? (r - 0.95f) * 2.2f : 0.0f);   /* up to 2.1 at 100 % */
 
     float fc = cutoff_hz;
     float fc_max = sr * 0.49f;

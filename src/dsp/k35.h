@@ -84,7 +84,7 @@ static inline float k35_tanh(float x) {
 static inline float k35_lpf_tick(k35_t *f, float in, float cutoff_hz, float reso, float sr) {
     /* Map normalized resonance 0..1 → K 0..1.99 (clamp below 2.0 self-osc singularity). */
     float K = reso < 0.0f ? 0.0f : (reso > 1.0f ? 1.0f : reso);
-    K *= 1.99f;
+    K = 1.99f * K + (K > 0.95f ? (K - 0.95f) * 2.2f : 0.0f);   /* up to 2.1 at 100 %: past self-oscillation */
 
     /* Clamp cutoff away from Nyquist. */
     float fc = cutoff_hz;
@@ -147,7 +147,7 @@ static inline float k35_lpf_tick(k35_t *f, float in, float cutoff_hz, float reso
  */
 static inline float k35_hpf_tick(k35_t *f, float in, float cutoff_hz, float reso, float sr) {
     float K = reso < 0.0f ? 0.0f : (reso > 1.0f ? 1.0f : reso);
-    K *= 1.99f;
+    K = 1.99f * K + (K > 0.95f ? (K - 0.95f) * 2.2f : 0.0f);   /* up to 2.1 at 100 %: past self-oscillation */
 
     float fc = cutoff_hz;
     float fc_max = sr * 0.49f;
