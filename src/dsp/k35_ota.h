@@ -154,15 +154,10 @@ static inline float k35_ota_hpf_tick(k35_ota_t *f, float in, float cutoff_hz, fl
     float H = 1.0f - G;
 
     /* Predictor — same form as k35.h */
-    float num   = in + K * H * (H * f->z2 - f->z3 - H * G * f->z1);
-    float denom = 1.0f - K * H * H * G;
-    float u_lin = num / denom;
-    float y_pre = H * (u_lin - f->z1);
-    float a_pre = G * y_pre + f->z2 * H;
-    float b_pre = H * (a_pre - f->z3);
+    float a_pre = (G * H * (in - f->z1) + H * f->z2) / (1.0f - K * G * H);   /* predicted LPF1 output = feedback */
 
-    /* Corrector — symmetric tanh on feedback */
-    float fb = K * k35_ota_tanh(b_pre);
+    /* === Corrector: saturate feedback only === */
+    float fb = K * k35_ota_tanh(a_pre);
     float u  = in + fb;
 
     float y = H * (u - f->z1);
@@ -174,10 +169,6 @@ static inline float k35_ota_hpf_tick(k35_ota_t *f, float in, float cutoff_hz, fl
     float v2 = (y - f->z2) * G;
     float y2 = v2 + f->z2;
     f->z2    = y2 + v2;
-
-    float v3 = (y2 - f->z3) * G;
-    float y3 = v3 + f->z3;
-    f->z3    = y3 + v3;
 
     return y;
 }

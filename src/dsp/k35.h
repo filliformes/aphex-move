@@ -138,15 +138,12 @@ static inline float k35_lpf_tick(k35_t *f, float in, float cutoff_hz, float reso
  *      in ──▶[+]──▶ HPF1 ──▶ y_out
  *             ▲              │
  *             │              ▼
- *             └── K · NLP ◀── HPF3 ◀── LPF1
+ *             └── K · NLP ◀── LPF1
  *
- *  Using y = HPF1(u) = (1-G)·(u - z1):
- *      u_linear = (in + K·(1-G)·((1-G)·z2 - z3 - (1-G)·G·z1)) / (1 - K·(1-G)²·G)
- *
- *  Predict y_pre, then feedback path:
- *      a_pre = LPF1(y_pre) = G·y_pre + z2·(1-G)
- *      b_pre = HPF3(a_pre) = (1-G)·(a_pre - z3)
- *  Saturate b_pre, recompute u, run the integrators.
+ *  Loop T(s) = K · s/(1+s)², as in the lowpass: phase 0 and |T| = K/2 at the cutoff.
+ *  Using y = HPF1(u) = (1-G)·(u - z1) and a = LPF1(y) = G·y + z2·(1-G):
+ *      a_linear = (G·(1-G)·(in - z1) + (1-G)·z2) / (1 - K·G·(1-G))
+ *  Saturate a, recompute u, run the integrators. z3 is not used.
  */
 static inline float k35_hpf_tick(k35_t *f, float in, float cutoff_hz, float reso, float sr) {
     float K = reso < 0.0f ? 0.0f : (reso > 1.0f ? 1.0f : reso);
@@ -162,15 +159,10 @@ static inline float k35_hpf_tick(k35_t *f, float in, float cutoff_hz, float reso
     float H = 1.0f - G;
 
     /* === Predictor: linear loop solution === */
-    float num   = in + K * H * (H * f->z2 - f->z3 - H * G * f->z1);
-    float denom = 1.0f - K * H * H * G;
-    float u_lin = num / denom;
-    float y_pre = H * (u_lin - f->z1);              /* predicted HPF1 output */
-    float a_pre = G * y_pre + f->z2 * H;            /* predicted LPF1 output */
-    float b_pre = H * (a_pre - f->z3);              /* predicted HPF3 output = feedback */
+    float a_pre = (G * H * (in - f->z1) + H * f->z2) / (1.0f - K * G * H);   /* predicted LPF1 output = feedback */
 
     /* === Corrector: saturate feedback only === */
-    float fb = K * k35_tanh(b_pre);
+    float fb = K * k35_tanh(a_pre);
     float u  = in + fb;
 
     /* === Output and state updates === */
@@ -183,10 +175,6 @@ static inline float k35_hpf_tick(k35_t *f, float in, float cutoff_hz, float reso
     float v2 = (y - f->z2) * G;
     float y2 = v2 + f->z2;
     f->z2    = y2 + v2;
-
-    float v3 = (y2 - f->z3) * G;
-    float y3 = v3 + f->z3;
-    f->z3    = y3 + v3;
 
     return y;
 }
