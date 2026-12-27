@@ -81,7 +81,7 @@ the primary path. New code uses the v0.2 source-side jack resolvers.
   NLP placement, saturation on resonance feedback only).
 - LPF: 12 dB/oct, HPF1 reads from LPF1 output. HPF: 6 dB/oct bass side,
   12 dB/oct above resonance (AN-7v2 simplified).
-- Resonance ∈ [0,1] mapped to K ∈ [0, 1.99] LINEARLY — peak develops late in
+- Resonance ∈ [0,1] mapped to K ∈ [0, 1.99] LINEARLY (2.1 at the top 5%) — peak develops late in
   the knob travel (matching real K35: only really sings past ~3 o'clock).
 - Sonic character: **creamy fuzz** at self-osc, "tube amp breaking up" — harsher,
   more rock'n'roll. Higher noise floor.
