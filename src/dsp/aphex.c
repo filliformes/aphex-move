@@ -285,6 +285,7 @@ typedef struct {
     float esp_yin_sum;
     /* Last raw line-in sample (for ESP routing) */
     float esp_audio_last;
+    float esp_block[BLOCK];  /* the filtered line-in of this block, for the audio routes */
 
     /* Patchbay (v0.2 source-side jack model — what's plugged into each MS-20 input).
      * Index map: 0=KBD CV, 1=T.EXT, 2=VCO Freq, 3=HPF EG/Ext,
@@ -2467,6 +2468,7 @@ static void update_esp(synth_t *inst, const int16_t *audio_in, int frames) {
         inst->esp_hc_z += hc_a * (in - inst->esp_hc_z);
         in = inst->esp_hc_z;
         last = in;
+        if (i < BLOCK) inst->esp_block[i] = in;
         float abs_in = fabsf(in);
         if (abs_in < NOISE_FLOOR) abs_in = 0.0f;
         float c = (abs_in > inst->esp_env_smoothed) ? env_atk_coef : env_rel_coef;
@@ -2672,7 +2674,7 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
         }
 
         /* === Patchbay resolution (v0.2 source-side jack model) === */
-        float esp_aud = inst->esp_audio_last;
+        float esp_aud = (audio_in && i < BLOCK) ? inst->esp_block[i] : 0.0f;
         /* Each jack returns the signal flowing through one specific MS-20 input.
          * These feed the panel attenuators (HPF MG, LPF EG, etc.) — the panel
          * knobs control intensity, the jack just substitutes the source.
