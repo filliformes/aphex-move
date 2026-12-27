@@ -157,6 +157,7 @@ static const char *PB_JACK_NAMES_EG12TRIG[5] = {"None","S&H","ESP Gate","Wheel",
 typedef struct {
     int    active;
     int    note;
+    int    held;            /* a key is down */
     float  velocity;
     float  aftertouch;
 
@@ -1353,6 +1354,7 @@ static void on_midi(void *instance, const uint8_t *msg, int len, int source) {
         voice_t *v = &inst->voice;
         int was_active_audible = v->active && v->e2 > 0.001f;
         v->note     = d1;
+        v->held     = 1;
         v->velocity = d2 / 127.0f;
         v->freq_target = note_to_freq(d1 + inst->p_octave * 12);
         if (inst->p_glide < 0.001f || !v->active) v->freq = v->freq_target;
@@ -1382,6 +1384,7 @@ static void on_midi(void *instance, const uint8_t *msg, int len, int source) {
         /* Note Off — only release if it's the held note */
         voice_t *v = &inst->voice;
         if (v->note == d1) {
+            v->held = 0;
             v->e1_stage = 4;        /* Release stage in MS-faithful state machine */
             v->e2_stage = 4;
         }
@@ -2696,6 +2699,10 @@ static void render_block(void *instance, int16_t *out_lr, int frames) {
             v->e1_timer = 0.0f;
             v->e2_timer = 0.0f;
             v->active = 1;
+        }
+        if (v->active && !v->held && v->e2_stage < 4
+            && ((eg12_trig <= 0.5f && inst->pb_eg12_trig_prev > 0.5f) || (v->e2_stage == 3 && eg12_trig <= 0.5f))) {
+            v->e1_stage = 4; v->e2_stage = 4;   /* no key and no gate: Trigger button or trigger jack is over */
         }
         inst->pb_eg1_trig_prev  = eg1_trig;
         inst->pb_eg12_trig_prev = eg12_trig;
