@@ -2449,7 +2449,7 @@ static inline float jack_eg_trig(synth_t *inst, int sel, float sh, float noise_s
     switch (sel) {
         case 0:  return 0.0f;                                /* None — never triggers */
         case 1:  return (sh > 0.0f) ? 1.0f : 0.0f;           /* S&H gate */
-        case 2:  return inst->esp_gate_state ? 1.0f : 0.0f;  /* ESP Gate */
+        case 2:  return (inst->esp_gate_state != 0) != (inst->esp_gate_pol == 1) ? 1.0f : 0.0f;  /* ESP Gate, with its polarity */
         case 3:  return inst->mod_wheel;                     /* Wheel: 0..1 already */
         case 4:  return (noise_smoothed > 0.0f) ? 1.0f : 0.0f; /* Noise gate */
         default: return 0.0f;
@@ -2511,7 +2511,6 @@ static void update_esp(synth_t *inst, const int16_t *audio_in, int frames) {
     float thr_lo = thr_hi * 0.7f;
     if (!inst->esp_gate_state && inst->esp_env_smoothed > thr_hi) inst->esp_gate_state = 1;
     if (inst->esp_gate_state  && inst->esp_env_smoothed < thr_lo) inst->esp_gate_state = 0;
-    if (inst->esp_gate_pol) inst->esp_gate_state = !inst->esp_gate_state;
 
     /* Pitch tracker — YIN (de Cheveigné & Kawahara 2002), see yin.h.
      * Range: τ ∈ [30, 512] = ~86 Hz to ~1.47 kHz at 44.1 kHz. */
