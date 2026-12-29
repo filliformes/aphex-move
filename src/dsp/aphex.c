@@ -40,6 +40,7 @@
 #include "k35_ota.h"
 #include "yin.h"
 #include "drift.h"
+#include "ms20/ms_engine.h"   /* the circuit engine: MS-10, MS-20 REV.1 and REV.2 from the service manuals */
 
 #define SAMPLE_RATE 44100.0f
 #define INV_SR     (1.0f / 44100.0f)
@@ -65,7 +66,7 @@ _Static_assert(sizeof(k35_t) == sizeof(k35_ota_t),
  * They map to different osc_render cases in the render loop. */
 static const char *V1_WAVE_NAMES[4]   = {"Tri","Saw","PW-Square","Noise"};
 static const char *V2_WAVE_NAMES[4]   = {"Saw","Square","Pulse","Ring"};
-static const char *NOISE_NAMES[2]     = {"White","Pink"};
+static const char *NOISE_NAMES[3]     = {"White","Pink","MS-20 Pink"};
 static const char *SYNC_NAMES[2]      = {"Off","On"};
 static const char *FILT_MODE_NAMES[4] = {"HP+LP","LP only","HP only","Notch"};
 /* Filter circuit revision: REV.1 = early-MS-20/MS-10 KORG-35 (creamy fuzz),
@@ -75,7 +76,11 @@ static const char *FILT_REV_NAMES[2] = {"REV.1 KORG-35","REV.2 OTA"};
  * Each step = one octave (12 st), NOT one semitone. */
 static const char *V1_SCALE_NAMES[4] = {"32'","16'","8'","4'"};  /* offset (idx-2)*12 */
 static const char *V2_SCALE_NAMES[4] = {"16'","8'","4'","2'"};   /* offset (idx-1)*12 */
-static const char *ESP_PITCH_MODES[3] = {"Off","Track","Quantized"};
+static const char *ESP_PITCH_MODES[4] = {"Off","Track","Quantized","MS-20"};
+static const char *ENGINE_NAMES[2]    = {"Circuit","Classic"};
+static const char *KEYS_NAMES[3]      = {"Last","MS-20","MS-20 Slow"};
+#define ENGINE_CIRCUIT 0
+#define ENGINE_CLASSIC 1
 static const char *GATE_POL_NAMES[2]  = {"+","-"};
 static const char *ON_OFF_NAMES[2]    = {"Off","On"};
 /* 41 presets: Init + 40 character patches inspired by Korg Collection MS-20 V2
@@ -115,10 +120,10 @@ static const char *PB_JACK_NAMES_TOTAL[9]  = {"MG","Wheel","ESP CV","ESP Env","S
 #define PB_JACK_NAMES_TOTAL_N 9
 static const char *PB_JACK_NAMES_FREQ[7]   = {"EG1","EG2","ESP Env","Wheel","S&H","Noise","None"};
 #define PB_JACK_NAMES_FREQ_N 7
-static const char *PB_JACK_NAMES_HPF[7]    = {"EG1","EG2","ESP Env","Wheel","S&H","Noise","None"};
-#define PB_JACK_NAMES_HPF_N 7
-static const char *PB_JACK_NAMES_LPF[7]    = {"EG1","EG2","ESP Env","Wheel","S&H","Noise","None"};
-#define PB_JACK_NAMES_LPF_N 7
+static const char *PB_JACK_NAMES_HPF[8]    = {"EG1","EG2","ESP Env","Wheel","S&H","Noise","None","EG2 Amp"};
+#define PB_JACK_NAMES_HPF_N 8
+static const char *PB_JACK_NAMES_LPF[8]    = {"EG1","EG2","ESP Env","Wheel","S&H","Noise","None","EG2 Amp"};
+#define PB_JACK_NAMES_LPF_N 8
 static const char *PB_JACK_NAMES_VCA[6]    = {"None","Wheel","ESP Env","EG1","S&H","Noise"};
 #define PB_JACK_NAMES_VCA_N 6
 static const char *PB_JACK_NAMES_PWM[9]    = {"None","MG Tri","MG Sq","EG1","EG2","S&H","Noise","ESP Env","Wheel"};
@@ -127,18 +132,18 @@ static const char *PB_JACK_NAMES_PWM[9]    = {"None","MG Tri","MG Sq","EG1","EG2
  * + Schwung-only Track 1-4 audio via /move-track-audio SHM (v0.7.8+).
  * Caveat: routing your own track back into Aphex's filter creates a feedback
  * loop — high LPF Reso + Track N self-feedback will run away quickly. */
-static const char *PB_JACK_NAMES_EXTSIG[8] = {
+static const char *PB_JACK_NAMES_EXTSIG[9] = {
     "None","ESP Audio","Noise","Mixer Out",
-    "Track 1","Track 2","Track 3","Track 4"
+    "Track 1","Track 2","Track 3","Track 4","ESP Filter"
 };
-#define PB_JACK_NAMES_EXTSIG_N 8
+#define PB_JACK_NAMES_EXTSIG_N 9
 /* MS-20 FS panel jacks Aphex didn't expose before this turn. */
 static const char *PB_JACK_NAMES_VCO2CV[6] = {"None","ESP CV","Wheel","S&H","Noise","KBD CV"};
 #define PB_JACK_NAMES_VCO2CV_N 6
-static const char *PB_JACK_NAMES_EG1TRIG[5] = {"None","S&H","ESP Gate","Wheel","Noise"};
-#define PB_JACK_NAMES_EG1TRIG_N 5
-static const char *PB_JACK_NAMES_EG12TRIG[5] = {"None","S&H","ESP Gate","Wheel","Noise"};
-#define PB_JACK_NAMES_EG12TRIG_N 5
+static const char *PB_JACK_NAMES_EG1TRIG[6] = {"None","S&H","ESP Gate","Wheel","Noise","MG Pulse"};
+#define PB_JACK_NAMES_EG1TRIG_N 6
+static const char *PB_JACK_NAMES_EG12TRIG[6] = {"None","S&H","ESP Gate","Wheel","Noise","MG Pulse"};
+#define PB_JACK_NAMES_EG12TRIG_N 6
 #define PB_NUM_JACKS 11
 /* pb_jack[] index assignments (stable for state save/load):
  *   0  pb_kbd_cv     1  pb_total      2  pb_freq        3  pb_hpf_cv
@@ -334,6 +339,19 @@ typedef struct {
     /* Random number generator */
     uint32_t rng;
 
+    /* Which engine plays: the circuit model (ms20/ms_engine.h) or the one of v0.1. Patches saved without the key are from v0.1 and
+     * keep the engine they were made with. Each engine keeps its own version of the sound, so that the switch can be used to compare. */
+    int      engine;
+    int      keys_mode;               /* KEYS_NAMES */
+    float    p_thump, p_bright;       /* circuit engine only */
+    uint32_t unit;                    /* which machine off the line: seeds the tolerances, saved with the patch */
+    int      restoring;
+    int      engine_was; float last_out, bridge;      /* see render_block */
+    char     other[4096];             /* the sound as the other engine has it, as a "state" text; empty = none yet */
+    ms_patch_t  patch;
+    float    line_in[BLOCK], ext_in[BLOCK], voice_out[BLOCK];
+    ms_engine_t circuit;
+
     /* /move-track-audio SHM — read-only access to Tracks 1-4 audio for the
      * "Ext Sig: Track N" patchbay options. Layout: 5 channels × 128 frames ×
      * 2 (stereo int16). Channel i covers offsets [i*256, i*256+256) of int16
@@ -516,6 +534,10 @@ static float osc_render(int wave, float phase, float dt, float pw) {
 static const host_api_v1_t *g_host = NULL;
 
 static void apply_init_preset(synth_t *inst);
+static void apply_preset(synth_t *inst, int idx);
+static void circuit_patch(synth_t *inst);
+static void set_param(void *instance, const char *key, const char *val);
+static int  get_param(void *instance, const char *key, char *buf, int buf_len);
 
 static void *create_instance(const char *module_dir, const char *json_defaults) {
     (void)module_dir; (void)json_defaults;
@@ -541,6 +563,13 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
      * drift scaling, env time tolerances) while still being deterministic
      * across reloads of the same instance. See drift.h for details. */
     drift_init(&inst->drift, (uint32_t)((uintptr_t)inst >> 4) ^ 0xA9F03Bu);
+
+    /* The circuit engine is the default for a new instance; its tables are filled here, outside the audio thread */
+    inst->engine = ENGINE_CIRCUIT;
+    inst->unit   = ((uint32_t)((uintptr_t)inst >> 4) * 2654435761u) >> 12;
+    apply_preset(inst, 0);
+    circuit_patch(inst);
+    ms_engine_init(&inst->circuit, &inst->patch);
 
     /* Try to attach to /move-track-audio (Schwung v0.7.8+). We open the SHM
      * via its /dev/shm path with plain open() rather than shm_open() —
@@ -614,6 +643,7 @@ static void apply_init_preset(synth_t *inst) {
 
     inst->mg_shape = 0.5f;     /* triangle (MS-20 "normal setting") */
     inst->mg_pw    = 0.5f;     /* square */
+    inst->p_thump = 1.0f; inst->p_bright = 0.0f; inst->keys_mode = 0;
     inst->mg_delay = 0; inst->sh_rate = 0.3f; inst->sh_smooth = 0;
     inst->mw_mg = 0; inst->mw_filt = 0;
 
@@ -1293,7 +1323,7 @@ static void apply_preset_esp_mangler(synth_t *inst) {
 
 /* ── Preset dispatch ──────────────────────────────────────────────────────── */
 
-static void apply_preset(synth_t *inst, int idx) {
+static void apply_preset_classic(synth_t *inst, int idx) {
     switch (idx) {
         /* Bass */
         case  1: apply_preset_sticky_bass(inst);      break;
@@ -1346,6 +1376,141 @@ static void apply_preset(synth_t *inst, int idx) {
         default: apply_init_preset(inst);             break;
     }
 }
+
+/* ── The circuit engine: patches and playing ──────────────────────────────
+ *
+ * The factory presets were tuned by ear on the engine of v0.1. circuit_adapt() rewrites such a patch for the circuit model, whose knobs stand for real
+ * parts: times are exponential, PEAK sings earlier, the mixer is clean, modulation reaches further. circuit_patch() hands the values over. */
+
+static float circuit_travel(float oct, float full) {       /* travel of a modulation pot that gives `oct` octaves when it gives `full` at the end */
+    float want = clampf(fabsf(oct) / full, 0.0f, 1.0f), a = 0.0f, b = 1.0f;
+    for (int i = 0; i < 20; i++) { float m = 0.5f * (a + b); if (ms_mod_wiper(m) < want) a = m; else b = m; }
+    return oct < 0.0f ? -0.5f * (a + b) : 0.5f * (a + b);
+}
+static void circuit_init_preset(synth_t *inst) {           /* two saws through the machine as it comes, nothing patched */
+    apply_init_preset(inst);
+    inst->p_ms10_mode = 0;
+    inst->p_drive = 0.0f; inst->p_drift = 0.3f;
+    inst->pb_jack[MS_J_HPF] = inst->pb_jack[MS_J_LPF] = 1;  /* EG2, less its Sustain: what the machine has there */
+    inst->lpf_cut = 0.62f; inst->lpf_reso = 0.35f; inst->lpf_eg_int = 0.35f; inst->lpf_mg_int = 0.0f; inst->hpf_cut = 0.0f;
+    inst->e1_atk = 0.01f; inst->e2_atk = 0.008f; inst->e2_dcy = 0.6f; inst->e2_rel = 0.45f;
+    inst->esp_in_gain = 1.0f;
+}
+static void circuit_adapt(synth_t *inst) {
+    const int rev2 = inst->filter_rev == 1;
+    inst->p_ms10_mode = 0;
+    /* envelopes: straight lines of the old engine to the curves of the capacitors */
+    inst->e1_atk *= 2.0f; inst->e2_atk *= 2.0f; inst->e2_dcy = clampf(inst->e2_dcy * 1.4f, 0.001f, 10.0f);
+    inst->e2_rel = clampf(inst->e2_rel * 1.3f, 0.001f, 10.0f); inst->e1_rel = clampf(inst->e1_rel * 1.2f, 0.001f, 10.0f);
+    /* a percussive patch gets the machine's own filter envelope; a sustained one keeps EG1 on the filter, a cable from EG1 OUT */
+    if (inst->e2_sus <= 0.3f) for (int j = MS_J_HPF; j <= MS_J_LPF; j++) if (inst->pb_jack[j] == 0) inst->pb_jack[j] = 1;
+    /* "LP only" had a dead high-pass: the machine always has both, the high-pass at the bottom of its knob */
+    if (inst->filter_mode == 1) { inst->filter_mode = 0; inst->hpf_cut = 0.0f; inst->hpf_reso = 0.0f; inst->hpf_mg_int = inst->hpf_eg_int = 0.0f; }
+    inst->lpf_reso *= rev2 ? 0.90f : 0.78f; inst->hpf_reso *= rev2 ? 0.90f : 0.78f;
+    float mg = rev2 ? 1.55f : 1.98f;                         /* same octaves of MG on the cutoffs */
+    inst->lpf_mg_int = clampf(inst->lpf_mg_int * mg, -1.0f, 1.0f); inst->hpf_mg_int = clampf(inst->hpf_mg_int * mg, -1.0f, 1.0f);
+    inst->vco_mg_int = circuit_travel(inst->vco_mg_int, 3.15f);
+    inst->vco_eg_int = circuit_travel(inst->vco_eg_int * 2.0f, 5.85f);     /* from below up to the note, over the range it was tuned with */
+    inst->v2_xmod *= 0.6f;
+    inst->p_drive *= 0.6f; inst->mix_fb *= 0.4f; inst->p_drift *= 0.6f;
+    if (inst->v2_wave == 2 && fabsf(inst->v2_pw - 0.5f) < 0.005f) inst->v2_wave = 1;       /* it was a square; the machine's Pulse is 4 % wide */
+    if (inst->esp_in_gain > 0.0f) inst->esp_in_gain = 0.43f * powf(inst->esp_in_gain, 0.9f);
+}
+
+/* After circuit_adapt(): what single presets need besides. On REV.1 a loud signal closes the diodes and takes the resonance away, so a patch that lives
+ * from resonance wants its oscillators low and the volume up. Numbers of presets as in apply_preset_classic(). */
+static void circuit_touch(synth_t *inst, int idx) {
+    switch (idx) {
+        case  2: inst->mix_v1 = 0.60f; inst->p_drive = 0.0f; inst->lpf_reso = 0.70f; inst->p_volume = 1.0f; break;                     /* Acid Squelch */
+        case  3: inst->lpf_cut = 0.54f; inst->mix_sub = 0.9f; inst->p_volume = 0.9f; break;                                            /* Sub Wobbler */
+        case  5: inst->mix_v1 *= 0.7f; inst->mix_v2 *= 0.7f; inst->p_drive = 0.0f; inst->lpf_reso = 0.68f; inst->p_volume = 1.0f; break;       /* Reso Bass */
+        case  9: inst->p_drive = 0.15f; inst->lpf_reso = 0.74f; break;                                                                 /* Lead Scream */
+        case 11: inst->lpf_reso = 0.90f; break;                                                                                        /* Whistle Lead: sings from 0.88 */
+        case 15: inst->lpf_reso = 0.80f; inst->p_drive = 0.0f; break;                                                                  /* Resonant Spike: sings from 0.72 */
+        case 24: inst->mix_v1 = 0.55f; inst->mix_sub = 0.1f; inst->p_drive = 0.0f; inst->lpf_reso = 0.68f; inst->p_volume = 1.0f; break;       /* Acid Seq */
+        case 39: inst->mix_fb = 0.10f; inst->lpf_reso = 0.62f; break;                                                                  /* Feedback Howl: the loop gains up to 7 dB by itself */
+        default: break;
+    }
+}
+
+/* Keeps the sound for the other engine as a "state" text */
+static void engine_store(synth_t *inst) {
+    if (get_param(inst, "state", inst->other, (int)sizeof inst->other) < 0) inst->other[0] = 0;
+}
+static void apply_preset(synth_t *inst, int idx) {
+    apply_preset_classic(inst, idx);
+    inst->p_preset = idx;
+    if (inst->restoring) { if (inst->engine == ENGINE_CIRCUIT) { if (idx == 0) circuit_init_preset(inst); else { circuit_adapt(inst); circuit_touch(inst, idx); } } return; }
+    inst->other[0] = 0;
+    if (inst->engine != ENGINE_CIRCUIT) return;
+    inst->engine = ENGINE_CLASSIC; engine_store(inst); inst->engine = ENGINE_CIRCUIT;
+    if (idx == 0) circuit_init_preset(inst); else { circuit_adapt(inst); circuit_touch(inst, idx); }
+    inst->p_preset = idx;
+}
+static void all_notes_off(synth_t *inst) {
+    ms_keys_all_off(&inst->circuit.keys);
+    if (inst->voice.active) { inst->voice.held = 0; inst->voice.e1_stage = inst->voice.e2_stage = 4; }
+}
+/* The Engine switch turned by hand: each engine finds its own version of the sound again */
+static void engine_switch(synth_t *inst, int to) {
+    if (to == inst->engine) return;
+    char now[sizeof inst->other];
+    if (get_param(inst, "state", now, (int)sizeof now) < 0) now[0] = 0;
+    float vol = inst->p_volume;
+    all_notes_off(inst);
+    if (inst->other[0]) {
+        char back[sizeof inst->other]; memcpy(back, inst->other, sizeof back);
+        set_param(inst, "state", back);
+        inst->p_volume = vol;
+    } else if (to == ENGINE_CIRCUIT) circuit_adapt(inst);
+    inst->engine = to;
+    memcpy(inst->other, now, sizeof now);
+}
+
+/* Values of the parameters -> what the engine reads. Once per block; the engine sees by itself whether something moved */
+static void circuit_patch(synth_t *inst) {
+    ms_patch_t *p = &inst->patch; memset(p, 0, sizeof *p);
+    p->ms10 = inst->p_ms10_mode != 0; p->rev = inst->filter_rev == 1; p->mode = clampi(inst->filter_mode, 0, 3);
+    p->drive = inst->p_drive; p->volume = inst->p_volume; p->vel_amt = inst->p_vel_amt; p->bright = inst->p_bright; p->thump = inst->p_thump;
+    p->mg_rate = inst->p_mg_rate; p->mg_depth = inst->p_mg_depth; p->mg_shape = inst->mg_shape; p->mg_pw = inst->mg_pw;
+    p->glide = inst->p_glide; p->master = inst->p_master_tune; p->octave = inst->p_octave; p->keys = clampi(inst->keys_mode, 0, 2);
+    p->drift = inst->p_drift; p->v1_drift = inst->v1_drift; p->v2_drift = inst->v2_drift; p->unit = inst->unit;
+    p->v1_scale = clampi((int)roundf(inst->v1_pitch / 12.0f) + 2, 0, 3); p->v1_wave = clampi(inst->v1_wave, 0, 3);
+    p->v1_fine = inst->v1_fine; p->v1_pw = inst->v1_pw; p->v1_pwm = inst->v1_pwm_depth;
+    p->v2_scale = clampi((int)roundf(inst->v2_pitch / 12.0f) + 1, 0, 3); p->v2_wave = clampi(inst->v2_wave, 0, 3); p->v2_sync = inst->v2_sync;
+    p->v2_fine = inst->v2_fine; p->v2_detune = inst->v2_detune; p->v2_pw = inst->v2_pw; p->xmod = inst->v2_xmod;
+    p->mix1 = inst->mix_v1; p->mix2 = inst->mix_v2; p->sub = inst->mix_sub; p->noise = inst->mix_noise; p->mix_esp = inst->mix_esp; p->fb = inst->mix_fb;
+    p->noise_color = clampi(inst->noise_color, 0, 2);
+    p->vco_mg = inst->vco_mg_int; p->vco_eg = inst->vco_eg_int;
+    p->lpf_cut = inst->lpf_cut; p->lpf_reso = inst->lpf_reso; p->lpf_mg = inst->lpf_mg_int; p->lpf_eg = inst->lpf_eg_int;
+    p->hpf_cut = inst->hpf_cut; p->hpf_reso = inst->hpf_reso; p->hpf_mg = inst->hpf_mg_int; p->hpf_eg = inst->hpf_eg_int; p->key_track = inst->key_track;
+    p->e1_delay = inst->e1_delay; p->e1_atk = inst->e1_atk; p->e1_rel = inst->e1_rel;
+    p->e2_hold = inst->e2_hold; p->e2_atk = inst->e2_atk; p->e2_dcy = inst->e2_dcy; p->e2_sus = inst->e2_sus; p->e2_rel = inst->e2_rel;
+    p->sh_rate = inst->sh_rate; p->sh_smooth = inst->sh_smooth; p->mw_mg = inst->mw_mg; p->mw_filt = inst->mw_filt;
+    p->esp_gain = inst->esp_in_gain; p->esp_slew = inst->esp_pitch_slew; p->esp_atk = inst->esp_env_atk; p->esp_rel = inst->esp_env_rel; p->esp_thr = inst->esp_gate_thr;
+    p->esp_mix = inst->esp_aud_mix; p->esp_lo = inst->esp_low_cut; p->esp_hi = inst->esp_high_cut; p->esp_cv = inst->esp_cv_adjust;
+    p->esp_mode = clampi(inst->esp_pitch_mode, 0, 3); p->esp_pol = inst->esp_gate_pol != 0;
+    for (int i = 0; i < PB_NUM_JACKS; i++) p->jack[i] = inst->pb_jack[i];
+}
+static void circuit_render(synth_t *inst, int16_t *out_lr, int frames) {
+    const int16_t *in = NULL;
+    if (inst->host && inst->host->mapped_memory) in = (const int16_t *)((const uint8_t *)inst->host->mapped_memory + inst->host->audio_in_offset);
+    int trk = inst->pb_jack[MS_J_EXT] >= 4 && inst->pb_jack[MS_J_EXT] <= 7 && inst->track_audio ? inst->pb_jack[MS_J_EXT] - 4 : -1;
+    circuit_patch(inst);
+    for (int done = 0; done < frames; done += BLOCK) {
+        int n = frames - done < BLOCK ? frames - done : BLOCK;
+        for (int i = 0; i < n; i++) inst->line_in[i] = in ? ((float)in[2 * (done + i)] + (float)in[2 * (done + i) + 1]) * (0.5f / 32768.0f) : 0.0f;
+        if (trk >= 0) for (int i = 0; i < n; i++) {           /* tracks 1 to 4 in EXT SIG IN, 1.0 = 1.5 V like the line-in */
+            const int16_t *q = inst->track_audio + trk * TRK_STEREO_INT16_PER_CHAN + 2 * i;
+            inst->ext_in[i] = ((float)q[0] + (float)q[1]) * (0.75f / 32768.0f);
+        }
+        ms_engine_render(&inst->circuit, &inst->patch, inst->line_in, trk >= 0 ? inst->ext_in : NULL, 5.0f * inst->mod_wheel, inst->pitch_bend, inst->voice_out, n);
+        for (int i = 0; i < n; i++) {
+            int16_t s = (int16_t)(ms_rail(inst->voice_out[i], 0.85f, 1.0f) * 32767.0f);
+            out_lr[2 * (done + i)] = out_lr[2 * (done + i) + 1] = s;
+        }
+    }
+}
 /* ── MIDI handler ───────────────────────────────────────────────────────── */
 
 static void on_midi(void *instance, const uint8_t *msg, int len, int source) {
@@ -1356,6 +1521,12 @@ static void on_midi(void *instance, const uint8_t *msg, int len, int source) {
     uint8_t d1 = msg[1];
     uint8_t d2 = (len >= 3) ? msg[2] : 0;
 
+    if (status == 0xB0 && (d1 == 120 || d1 == 123)) { all_notes_off(inst); return; }
+    if (inst->engine == ENGINE_CIRCUIT && (status == 0x90 || status == 0x80)) {
+        if (status == 0x90 && d2 > 0) { inst->voice.note = d1; ms_engine_note_on(&inst->circuit, d1, d2); }
+        else ms_engine_note_off(&inst->circuit, d1);
+        return;
+    }
     if (status == 0x90 && d2 > 0) {
         /* Note On */
         voice_t *v = &inst->voice;
@@ -1636,7 +1807,17 @@ static void set_param(void *instance, const char *key, const char *val) {
     /* Performance triggers — Signal v0.9.7 pattern: type:int 0..127, action
      * fires on any non-zero, get_param always returns "0" so the encoder
      * keeps rolling from 0→1→fires→snaps-to-0→repeats on next turn. */
-    if (EQ(key, "rnd_patch"))    { if (TRIG_FIRED(val)) rnd_full(inst); return; }
+    if (EQ(key, "engine"))     { int to = clampi(parse_enum(val, ENGINE_NAMES, 2), 0, 1); if (inst->restoring) inst->engine = to; else engine_switch(inst, to); return; }
+    if (EQ(key, "keys"))       { inst->keys_mode = clampi(parse_enum(val, KEYS_NAMES, 3), 0, 2); return; }
+    if (EQ(key, "thump"))      { inst->p_thump = clampf(atof(val), 0.0f, 1.0f); return; }
+    if (EQ(key, "bright"))     { inst->p_bright = clampf(atof(val), 0.0f, 1.0f); return; }
+    if (EQ(key, "unit"))       { inst->unit = (uint32_t)strtoul(val, NULL, 10); return; }
+    if (EQ(key, "rnd_patch"))    {
+        if (!TRIG_FIRED(val)) return;
+        rnd_full(inst); inst->other[0] = 0;
+        if (inst->engine == ENGINE_CIRCUIT) { inst->engine = ENGINE_CLASSIC; engine_store(inst); inst->engine = ENGINE_CIRCUIT; circuit_adapt(inst); }
+        return;
+    }
     if (EQ(key, "mutate"))       { if (TRIG_FIRED(val)) apply_mutate(inst); return; }
     if (EQ(key, "rnd_mod"))      {
         if (!TRIG_FIRED(val)) return;
@@ -1664,7 +1845,7 @@ static void set_param(void *instance, const char *key, const char *val) {
         }
         return;
     }
-    if (EQ(key, "reset_patch"))  { if (TRIG_FIRED(val)) apply_init_preset(inst); return; }
+    if (EQ(key, "reset_patch"))  { if (TRIG_FIRED(val)) { if (inst->engine == ENGINE_CIRCUIT) circuit_init_preset(inst); else apply_init_preset(inst); inst->other[0] = 0; } return; }
 
     /* Floats — root */
     if (EQ(key, "drive"))     { inst->p_drive = clampf(atof(val), 0.0f, 1.0f); return; }
@@ -1679,6 +1860,7 @@ static void set_param(void *instance, const char *key, const char *val) {
      * On firing, retrigger envelopes from current state (same as a keyboard
      * note-on but without changing the pitch). */
     if (EQ(key, "trigger")) {
+        if (TRIG_FIRED(val) && inst->engine == ENGINE_CIRCUIT) { ms_engine_trigger(&inst->circuit); return; }
         if (TRIG_FIRED(val)) {
             voice_t *v = &inst->voice;
             int was_audible = v->active && v->e2 > 0.001f;
@@ -1729,7 +1911,7 @@ static void set_param(void *instance, const char *key, const char *val) {
     if (EQ(key, "mix_v2"))      { inst->mix_v2 = atof(val); return; }
     if (EQ(key, "mix_sub"))     { inst->mix_sub = atof(val); return; }
     if (EQ(key, "mix_noise"))   { inst->mix_noise = atof(val); return; }
-    if (EQ(key, "noise_color")) { inst->noise_color = parse_enum(val, NOISE_NAMES, 2); return; }
+    if (EQ(key, "noise_color")) { inst->noise_color = parse_enum(val, NOISE_NAMES, 3); return; }
     if (EQ(key, "mix_esp"))     { inst->mix_esp = atof(val); return; }
     if (EQ(key, "mix_fb"))      { inst->mix_fb = atof(val); return; }
 
@@ -1770,7 +1952,7 @@ static void set_param(void *instance, const char *key, const char *val) {
     if (EQ(key, "esp_low_cut"))     { inst->esp_low_cut = clampf(atof(val), 0.0f, 1.0f); return; }
     if (EQ(key, "esp_high_cut"))    { inst->esp_high_cut = clampf(atof(val), 0.0f, 1.0f); return; }
     if (EQ(key, "esp_cv_adjust"))   { inst->esp_cv_adjust = clampf(atof(val), 0.0f, 1.0f); return; }
-    if (EQ(key, "esp_pitch_mode"))  { inst->esp_pitch_mode = parse_enum(val, ESP_PITCH_MODES, 3); return; }
+    if (EQ(key, "esp_pitch_mode"))  { inst->esp_pitch_mode = parse_enum(val, ESP_PITCH_MODES, 4); return; }
     if (EQ(key, "esp_gate_pol"))    { inst->esp_gate_pol = parse_enum(val, GATE_POL_NAMES, 2); return; }
 
     /* State serialization (deserialize) — newline-separated "key=value" lines.
@@ -1778,6 +1960,8 @@ static void set_param(void *instance, const char *key, const char *val) {
      * missing keys leave their values at the apply_init_preset default. */
     if (EQ(key, "state")) {
         const char *p = val;
+        inst->restoring = 1; inst->other[0] = 0;
+        inst->engine = ENGINE_CLASSIC;          /* a patch saved without the key is from v0.1: it keeps that engine */
         while (*p) {
             const char *eol = strchr(p, '\n');
             if (!eol) eol = p + strlen(p);
@@ -1796,6 +1980,7 @@ static void set_param(void *instance, const char *key, const char *val) {
             if (!*eol) break;
             p = eol + 1;
         }
+        inst->restoring = 0;
         return;
     }
 }
@@ -1874,12 +2059,12 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
               "\"patch\":{"
                 "\"name\":\"Patch\","
                 "\"knobs\":[\"preset\",\"rnd_patch\",\"mutate\",\"rnd_mod\",\"reset_patch\",\"octave\",\"master_tune\",\"portamento\"],"
-                "\"params\":[\"preset\",\"rnd_patch\",\"mutate\",\"rnd_mod\",\"reset_patch\",\"octave\",\"master_tune\",\"portamento\",\"trigger\"]"
+                "\"params\":[\"preset\",\"rnd_patch\",\"mutate\",\"rnd_mod\",\"reset_patch\",\"octave\",\"master_tune\",\"portamento\",\"trigger\",\"engine\",\"keys\"]"
               "},"
               "\"vcos\":{"
                 "\"name\":\"VCO 1+2\","
                 "\"knobs\":[\"v1_wave\",\"v2_wave\",\"v1_pw\",\"v2_fine\",\"v1_pitch\",\"v2_pitch\",\"portamento\",\"master_tune\"],"
-                "\"params\":[\"v1_wave\",\"v2_wave\",\"v1_pw\",\"v2_fine\",\"v1_pitch\",\"v2_pitch\",\"portamento\",\"master_tune\",\"v2_sync\",\"v2_xmod\"]"
+                "\"params\":[\"v1_wave\",\"v2_wave\",\"v1_pw\",\"v2_fine\",\"v1_pitch\",\"v2_pitch\",\"portamento\",\"master_tune\",\"v2_sync\",\"v2_xmod\",\"v1_pwm_depth\"]"
               "},"
               "\"mixer\":{"
                 "\"name\":\"Mixer\","
@@ -1899,7 +2084,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
               "\"mg_esp\":{"
                 "\"name\":\"MG / ESP\","
                 "\"knobs\":[\"mg_freq\",\"mg_shape\",\"esp_in_gain\",\"esp_lo_cut\",\"esp_hi_cut\",\"esp_cv_adj\",\"esp_threshold\",\"mg_pw\"],"
-                "\"params\":[\"mg_freq\",\"mg_shape\",\"esp_in_gain\",\"esp_lo_cut\",\"esp_hi_cut\",\"esp_cv_adj\",\"esp_threshold\",\"mg_depth\",\"mg_pw\",\"esp_pitch_slew\",\"esp_env_atk\",\"esp_env_rel\",\"esp_aud_mix\",\"esp_pitch_mode\",\"esp_gate_pol\"]"
+                "\"params\":[\"mg_freq\",\"mg_shape\",\"esp_in_gain\",\"esp_lo_cut\",\"esp_hi_cut\",\"esp_cv_adj\",\"esp_threshold\",\"mg_depth\",\"mg_pw\",\"sh_rate\",\"sh_smooth\",\"esp_pitch_slew\",\"esp_env_atk\",\"esp_env_rel\",\"esp_aud_mix\",\"esp_pitch_mode\",\"esp_gate_pol\"]"
               "},"
               "\"patchbay\":{"
                 "\"name\":\"Patchbay\","
@@ -1909,13 +2094,18 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
               "\"modern\":{"
                 "\"name\":\"Modern\","
                 "\"knobs\":[\"drift\",\"drive\",\"key_track\",\"ms10_mode\",\"v1_drift\",\"v2_drift\",\"mw_mg\",\"mw_filt\"],"
-                "\"params\":[\"drift\",\"drive\",\"key_track\",\"ms10_mode\",\"v1_drift\",\"v2_drift\",\"mw_mg\",\"mw_filt\",\"filter_mode\",\"x_mod_amt\",\"v2_pw\",\"v2_detune\",\"vel_amt\"]"
+                "\"params\":[\"drift\",\"drive\",\"key_track\",\"ms10_mode\",\"v1_drift\",\"v2_drift\",\"mw_mg\",\"mw_filt\",\"filter_mode\",\"x_mod_amt\",\"v2_pw\",\"v2_detune\",\"vel_amt\",\"thump\",\"bright\"]"
               "}"
             "}}");
     }
 
     /* Floats — root */
     if (EQ(key, "drive"))     return snprintf(buf, buf_len, "%.4f", inst->p_drive);
+    if (EQ(key, "engine"))    return snprintf(buf, buf_len, "%s", ENGINE_NAMES[clampi(inst->engine, 0, 1)]);
+    if (EQ(key, "keys"))      return snprintf(buf, buf_len, "%s", KEYS_NAMES[clampi(inst->keys_mode, 0, 2)]);
+    if (EQ(key, "thump"))     return snprintf(buf, buf_len, "%.4f", inst->p_thump);
+    if (EQ(key, "bright"))    return snprintf(buf, buf_len, "%.4f", inst->p_bright);
+    if (EQ(key, "unit"))      return snprintf(buf, buf_len, "%u", (unsigned)inst->unit);
     if (EQ(key, "vel_amt"))   return snprintf(buf, buf_len, "%.4f", inst->p_vel_amt);
     if (EQ(key, "mg_rate"))   return snprintf(buf, buf_len, "%.4f", inst->p_mg_rate);
     if (EQ(key, "mg_depth"))  return snprintf(buf, buf_len, "%.4f", inst->p_mg_depth);
@@ -1984,7 +2174,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
     if (EQ(key, "mix_v2"))      return snprintf(buf, buf_len, "%.4f", inst->mix_v2);
     if (EQ(key, "mix_sub"))     return snprintf(buf, buf_len, "%.4f", inst->mix_sub);
     if (EQ(key, "mix_noise"))   return snprintf(buf, buf_len, "%.4f", inst->mix_noise);
-    if (EQ(key, "noise_color")) return snprintf(buf, buf_len, "%s", NOISE_NAMES[clampi(inst->noise_color, 0, 1)]);
+    if (EQ(key, "noise_color")) return snprintf(buf, buf_len, "%s", NOISE_NAMES[clampi(inst->noise_color, 0, 2)]);
     if (EQ(key, "mix_esp"))     return snprintf(buf, buf_len, "%.4f", inst->mix_esp);
     if (EQ(key, "mix_fb"))      return snprintf(buf, buf_len, "%.4f", inst->mix_fb);
 
@@ -2033,7 +2223,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
     if (EQ(key, "esp_low_cut"))     return snprintf(buf, buf_len, "%.4f", inst->esp_low_cut);
     if (EQ(key, "esp_high_cut"))    return snprintf(buf, buf_len, "%.4f", inst->esp_high_cut);
     if (EQ(key, "esp_cv_adjust"))   return snprintf(buf, buf_len, "%.4f", inst->esp_cv_adjust);
-    if (EQ(key, "esp_pitch_mode"))  return snprintf(buf, buf_len, "%s", ESP_PITCH_MODES[clampi(inst->esp_pitch_mode, 0, 2)]);
+    if (EQ(key, "esp_pitch_mode"))  return snprintf(buf, buf_len, "%s", ESP_PITCH_MODES[clampi(inst->esp_pitch_mode, 0, 3)]);
     if (EQ(key, "esp_gate_pol"))    return snprintf(buf, buf_len, "%s", GATE_POL_NAMES[clampi(inst->esp_gate_pol, 0, 1)]);
 
     /* State serialization (serialize) — newline-separated key=value lines. */
@@ -2056,7 +2246,12 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
          * Emitting preset as line 1 guarantees the individually-restored values
          * below win. (Serialized as the enum index; parse_enum strcmp-first then
          * atoi, so the bare integer round-trips to the same preset.) */
+        ST_S("engine",       ENGINE_NAMES[clampi(inst->engine, 0, 1)]);      /* before the preset, which it adapts */
         ST_I("preset",       inst->p_preset);
+        ST_I("unit",         inst->unit);
+        ST_S("keys",         KEYS_NAMES[clampi(inst->keys_mode, 0, 2)]);
+        ST_F("thump",        inst->p_thump);
+        ST_F("bright",       inst->p_bright);
 
         /* Performance */
         ST_F("drive",        inst->p_drive);
@@ -2572,7 +2767,22 @@ static void reset_audio_state(synth_t *inst) {
     inst->out_dc_state = inst->out_xfmr_state = inst->out_lpf_state = inst->fb_sample = 0.0f;
 }
 
+static void classic_render(void *instance, int16_t *out_lr, int frames);
+/* Both engines, and the step between them: the Engine switch ends one note and leaves the other engine silent, so its last sample dies away in 5 ms */
 static void render_block(void *instance, int16_t *out_lr, int frames) {
+    synth_t *inst = (synth_t *)instance;
+    if (inst->engine == ENGINE_CIRCUIT) circuit_render(inst, out_lr, frames); else classic_render(inst, out_lr, frames);
+    if (inst->engine != inst->engine_was) { inst->engine_was = inst->engine; inst->bridge = inst->last_out; }
+    if (inst->bridge != 0.0f) {
+        for (int i = 0; i < frames; i++) {
+            int16_t s = (int16_t)clampf((float)out_lr[2 * i] + inst->bridge, -32767.0f, 32767.0f);
+            out_lr[2 * i] = out_lr[2 * i + 1] = s; inst->bridge *= 0.9955f;
+        }
+        if (fabsf(inst->bridge) < 0.5f) inst->bridge = 0.0f;
+    }
+    if (frames > 0) inst->last_out = out_lr[2 * (frames - 1)];
+}
+static void classic_render(void *instance, int16_t *out_lr, int frames) {
     synth_t *inst = (synth_t *)instance;
     voice_t *v = &inst->voice;
 

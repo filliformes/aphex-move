@@ -1,0 +1,3 @@
+set ms10_mode On
+on 45 100
+run 400

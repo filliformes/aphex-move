@@ -8,8 +8,9 @@ open-source lutherie banner **Filliformes**.
 > Dual-VCO grit through a self-oscillating **KORG-35 / OTA** filter cascade, a
 > **source-side patchbay**, an **External Signal Processor** that turns Move's
 > line-in into pitch/envelope/gate CV, and a multi-source **analog drift** engine
-> that gives every instance its own personality. 41 factory patches, MS-10 collapse
-> mode, and a "Modern" page of extras.
+> that gives every instance its own personality. Two sound engines: a part-by-part
+> circuit model of the MS-10 and both MS-20s (default), and Classic, the earlier engine.
+> 41 factory patches, MS-10 collapse mode, and a "Modern" page of extras.
 
 ---
 
@@ -28,7 +29,7 @@ mono, last-note priority.
 
 - **Two oscillators** — VCO 1 (Tri / Saw / PW-Square / Noise, 32′/16′/8′/4′),
   VCO 2 (Saw / Square / Pulse / Ring, 16′/8′/4′/2′) with hard sync, FM, sub, and detune.
-- **Two switchable filter circuits:**
+- **Two filter circuits** (in both engines):
   - **REV.1 (KORG-35)** — early MS-20 / MS-10: Sallen-Key, asymmetric forward-path
     saturation, "creamy fuzz" break-up at self-oscillation — harsher, rock'n'roll.
   - **REV.2 (OTA / LM13600)** — late MS-20: symmetric feedback saturation, buffered
@@ -53,7 +54,52 @@ mono, last-note priority.
   plus Random Patch / Mutate / Random Mod performance triggers.
 - MIDI note, pitch bend (±1 oct), mod wheel, and channel/poly aftertouch.
 
-## Signal flow
+## Two engines
+
+The `engine` parameter (Patch menu) picks the sound engine.
+
+- **Circuit** (default for new instances): the MS-10, the first MS-20 (REV.1, KORG-35
+  filters) and the later MS-20 (REV.2, KLM-307 board, OTA filters and its own VCA). Each
+  part is modelled from the Korg service manuals. The recipes give every part value.
+- **Classic**: the engine of v0.1, with its faults repaired. A patch saved before the engine
+  switch has no `engine` setting and loads as Classic.
+
+Each engine keeps its own copy of the current patch, so you can switch between them to
+compare.
+
+What you notice in the Circuit engine:
+
+- **HOLD** keeps the note going after the key is released. In Classic it delays the start.
+- The filters' EG jacks can carry **EG2** minus its Sustain, so CUTOFF is always the
+  cutoff of the held note. **EG2 Amp** is EG2 without that subtraction.
+- **EG1** on a jack is a cable from EG1 OUT. EG1 on the pitch rests below the note and
+  rises to it.
+- **RING** is an XOR of the two pulses, whatever wave VCO 1 shows.
+- VCO 2 **Pulse** is about 4 % wide. PW reaches silence at its end.
+- **Drive** raises the level into the filters. Their diodes distort (REV.1) or clip on
+  one side (REV.2).
+- **PEAK** starts to sing at 0.72 on REV.1 and at 0.88 on REV.2. On REV.1 a loud signal
+  takes the resonance away.
+- **FB** is the PHONES output patched back into EXT SIG IN.
+- **Notch** puts the high-pass two octaves above the low-pass. HPF Cut moves it further.
+- **Drift** at 0 is a calibrated unit. Higher values add the spread between real units
+  and the slow walk of temperature. V1 and V2 Drift add an exaggerated pitch walk.
+
+New controls:
+
+- **Keys** (Patch menu): `Last` (newest note, always triggers), `MS-20` (highest note,
+  one trigger for overlapping notes, glide freezes on release), `MS-20 Slow` (the same,
+  with the machine's 8 to 15 ms of delay). A held note comes back when a second one is
+  released.
+- **Thump** (Modern): how much control voltage reaches the sound. 1 is the machine.
+- **Bright** (Modern): opens the output stage of the first MS-20. 0 is the machine, 1 is
+  18 kHz.
+- **S&H Rate**, **S&H Smooth** (MG / ESP): clock and glide of the sample and hold.
+- **PWM Depth** (VCO 1+2): MG on the pulse width of VCO 1.
+- New options at the end of existing lists: noise `MS-20 Pink`; pitch mode `MS-20`;
+  filter jacks `EG2 Amp`; Ext Sig `ESP Filter`; trigger jacks `MG Pulse`.
+
+## Signal flow (Classic engine)
 
 ```
  VCO1 ─┬─────┐                          ┌── EG1 (filter env, default)
@@ -79,7 +125,9 @@ mono, last-note priority.
 | Modern | Drift · Drive · KeyTrack · Filter Rev · MS-10 Mode · V1 Drift · MW→MG · MW→Filt |
 
 Menu-only extras live on most pages (Sync/FM/Detune on VCO; Color on Mixer; MG PW; Filter
-Mode, X-Mod, **Vel→Amp** on Modern; PWM In and EG-trigger jacks on Patchbay).
+Mode, X-Mod, **Vel→Amp** on Modern; PWM In and EG-trigger jacks on Patchbay). The newer
+controls are in the menus too: Engine and Keys on Patch, PWM Depth on VCO 1+2, S&H Rate
+and S&H Smooth on MG / ESP, Thump and Bright on Modern.
 
 ## Patchbay (MS-20 input jacks)
 
@@ -138,10 +186,15 @@ src/
   module.json          metadata, ui_hierarchy, chain_params
   help.json            on-device help tree
   dsp/
-    aphex.c            all DSP (oscillators, K35/OTA filters, envelopes, MG, S&H, ESP, patchbay)
-    k35.h / k35_ota.h  clean-room KORG-35 and OTA filter models
+    aphex.c            engine switch and Classic DSP (oscillators, K35/OTA filters, envelopes, MG, S&H, ESP, patchbay)
+    k35.h / k35_ota.h  clean-room KORG-35 and OTA filter models (Classic)
     yin.h              YIN pitch tracker
-    drift.h            multi-source analog drift
+    drift.h            multi-source analog drift (Classic)
+    ms20/              Circuit engine: one header per block of the machine (pitch,
+                       audio, filters, control, ESP) and the engine that wires them
+docs/circuits/         part-by-part recipes of the Circuit engine
+tools/circuits/        Python simulations of the drawn circuits
+tests/                 test suite (tests/run.sh, inside the analog-audit image)
 ```
 
 ## Credits

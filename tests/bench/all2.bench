@@ -1,0 +1,24 @@
+set filter_rev REV.2 OTA
+set v1_wave PW-Square
+set v2_wave Ring
+set mix_sub 0.7
+set mix_noise 0.3
+set noise_color Pink
+set mix_fb 0.2
+set mix_esp 0.5
+set drive 0.8
+set x_mod_amt 0.5
+set v2_sync On
+set portamento 0.2
+set vco_mg 0.3
+set lpf_mg 0.5
+set hpf_mg 0.4
+set hpf_cut 0.3
+set hpf_reso 0.85
+set lpf_reso 0.85
+set esp_pitch_mode MS-20
+set pb_vco2_cv ESP CV
+set pb_vca_in ESP Env
+set drift 0.6
+on 69 100
+run 400
