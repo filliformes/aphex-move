@@ -57,6 +57,9 @@ docker run --rm -v "$PWD:/w" analog-audit bash /w/tests/run.sh
 `engine_check.py`. `classic_null.py` is separate, run in the same image:
 `python3 tests/classic_null.py OLD.so NEW.so`, with both builds using the same drift seed.
 
+**Load on the Move** (2026-12-29, median us per 128-frame block of 2902, `tests/bench`, idle priority, core 3): Classic 107,
+REV.1 138, REV.2 155, MS-10 128, everything on 210 (REV.1) and 225 (REV.2), highest block 323, asleep 18.
+
 **New parameters**
 - `engine`, `keys` — Patch menu
 - `thump`, `bright`, `bass` — Modern page
