@@ -243,7 +243,13 @@
         " output stage of the",
         " first MS-20. 0 is",
         " the machine, 1 is 18",
-        " kHz."
+        " kHz.",
+        "Bass: Full keeps the",
+        " low end at any",
+        " Volume. MS-20 thins",
+        " it as Volume goes",
+        " up, like the",
+        " machine."
       ]
     }
   ]

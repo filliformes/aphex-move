@@ -59,7 +59,7 @@ docker run --rm -v "$PWD:/w" analog-audit bash /w/tests/run.sh
 
 **New parameters**
 - `engine`, `keys` — Patch menu
-- `thump`, `bright` — Modern page
+- `thump`, `bright`, `bass` — Modern page
 - `sh_rate`, `sh_smooth` — MG / ESP page
 - `v1_pwm_depth` — VCO 1+2 page
 - Options appended to existing lists: noise `MS-20 Pink`; pitch mode `MS-20`;

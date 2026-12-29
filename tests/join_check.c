@@ -44,5 +44,10 @@ int main(void) {
     }
     fresh(); p.rev = 0; p.vco_eg = 1; start(); ms_engine_note_on(&e, 57, 100); double at = e.co.eg_pitch; for (int i = 0; i < 100; i++) ms_engine_render(&e, &p, 0, 0, 0, 0, o, 128);
     line("EG1 on the pitch: volts at rest", at, -5.01, -4.99); line("EG1 on the pitch: volts while held", e.co.eg_pitch, -.01, .01);
+    for (int k = 0; k < 2; k++) {                           /* 55 Hz saw, Volume 1: what the volume pot takes from the fundamental */
+        static double lv[2]; fresh(); p.volume = 1; p.bass = k; p.lpf_cut = 1; p.e2_sus = 1; start(); ms_engine_note_on(&e, 33, 127); for (int i = 0; i < 300; i++) ms_engine_render(&e, &p, 0, 0, 0, 0, o, 128);
+        double re = 0, im = 0; int n = 0; for (int b = 0; b < 1034; b++) { ms_engine_render(&e, &p, 0, 0, 0, 0, o, 128); for (int i = 0; i < 128 && n < 132300; i++, n++) { re += o[i] * cos(2 * M_PI * 55 * n / 44100); im += o[i] * sin(2 * M_PI * 55 * n / 44100); } }
+        lv[k] = 10 * log10(re * re + im * im); if (k) line("Bass MS-20 against Full, Volume 1, at 55 Hz, dB", lv[1] - lv[0], -2.3, -1.7);
+    }
     printf("%d lines, %s\n", lines, fails ? "FAILED" : "all passed"); return fails != 0;
 }

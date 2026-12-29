@@ -79,6 +79,7 @@ static const char *V2_SCALE_NAMES[4] = {"16'","8'","4'","2'"};   /* offset (idx-
 static const char *ESP_PITCH_MODES[4] = {"Off","Track","Quantized","MS-20"};
 static const char *ENGINE_NAMES[2]    = {"Circuit","Classic"};
 static const char *KEYS_NAMES[3]      = {"Last","MS-20","MS-20 Slow"};
+static const char *BASS_NAMES[2]      = {"Full","MS-20"};
 #define ENGINE_CIRCUIT 0
 #define ENGINE_CLASSIC 1
 static const char *GATE_POL_NAMES[2]  = {"+","-"};
@@ -342,7 +343,7 @@ typedef struct {
     /* Which engine plays: the circuit model (ms20/ms_engine.h) or the one of v0.1. Patches saved without the key are from v0.1 and
      * keep the engine they were made with. Each engine keeps its own version of the sound, so that the switch can be used to compare. */
     int      engine;
-    int      keys_mode;               /* KEYS_NAMES */
+    int      keys_mode, bass_mode;    /* KEYS_NAMES, BASS_NAMES */
     float    p_thump, p_bright;       /* circuit engine only */
     uint32_t unit;                    /* which machine off the line: seeds the tolerances, saved with the patch */
     int      restoring;
@@ -643,7 +644,7 @@ static void apply_init_preset(synth_t *inst) {
 
     inst->mg_shape = 0.5f;     /* triangle (MS-20 "normal setting") */
     inst->mg_pw    = 0.5f;     /* square */
-    inst->p_thump = 1.0f; inst->p_bright = 0.0f; inst->keys_mode = 0;
+    inst->p_thump = 1.0f; inst->p_bright = 0.0f; inst->keys_mode = 0; inst->bass_mode = 0;
     inst->mg_delay = 0; inst->sh_rate = 0.3f; inst->sh_smooth = 0;
     inst->mw_mg = 0; inst->mw_filt = 0;
 
@@ -1480,7 +1481,7 @@ static void circuit_patch(synth_t *inst) {
     p->v2_scale = clampi((int)roundf(inst->v2_pitch / 12.0f) + 1, 0, 3); p->v2_wave = clampi(inst->v2_wave, 0, 3); p->v2_sync = inst->v2_sync;
     p->v2_fine = inst->v2_fine; p->v2_detune = inst->v2_detune; p->v2_pw = inst->v2_pw; p->xmod = inst->v2_xmod;
     p->mix1 = inst->mix_v1; p->mix2 = inst->mix_v2; p->sub = inst->mix_sub; p->noise = inst->mix_noise; p->mix_esp = inst->mix_esp; p->fb = inst->mix_fb;
-    p->noise_color = clampi(inst->noise_color, 0, 2);
+    p->noise_color = clampi(inst->noise_color, 0, 2); p->bass = inst->bass_mode != 0;
     p->vco_mg = inst->vco_mg_int; p->vco_eg = inst->vco_eg_int;
     p->lpf_cut = inst->lpf_cut; p->lpf_reso = inst->lpf_reso; p->lpf_mg = inst->lpf_mg_int; p->lpf_eg = inst->lpf_eg_int;
     p->hpf_cut = inst->hpf_cut; p->hpf_reso = inst->hpf_reso; p->hpf_mg = inst->hpf_mg_int; p->hpf_eg = inst->hpf_eg_int; p->key_track = inst->key_track;
@@ -1809,6 +1810,7 @@ static void set_param(void *instance, const char *key, const char *val) {
      * keeps rolling from 0→1→fires→snaps-to-0→repeats on next turn. */
     if (EQ(key, "engine"))     { int to = clampi(parse_enum(val, ENGINE_NAMES, 2), 0, 1); if (inst->restoring) inst->engine = to; else engine_switch(inst, to); return; }
     if (EQ(key, "keys"))       { inst->keys_mode = clampi(parse_enum(val, KEYS_NAMES, 3), 0, 2); return; }
+    if (EQ(key, "bass"))       { inst->bass_mode = clampi(parse_enum(val, BASS_NAMES, 2), 0, 1); return; }
     if (EQ(key, "thump"))      { inst->p_thump = clampf(atof(val), 0.0f, 1.0f); return; }
     if (EQ(key, "bright"))     { inst->p_bright = clampf(atof(val), 0.0f, 1.0f); return; }
     if (EQ(key, "unit"))       { inst->unit = (uint32_t)strtoul(val, NULL, 10); return; }
@@ -2094,7 +2096,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
               "\"modern\":{"
                 "\"name\":\"Modern\","
                 "\"knobs\":[\"drift\",\"drive\",\"key_track\",\"ms10_mode\",\"v1_drift\",\"v2_drift\",\"mw_mg\",\"mw_filt\"],"
-                "\"params\":[\"drift\",\"drive\",\"key_track\",\"ms10_mode\",\"v1_drift\",\"v2_drift\",\"mw_mg\",\"mw_filt\",\"filter_mode\",\"x_mod_amt\",\"v2_pw\",\"v2_detune\",\"vel_amt\",\"thump\",\"bright\"]"
+                "\"params\":[\"drift\",\"drive\",\"key_track\",\"ms10_mode\",\"v1_drift\",\"v2_drift\",\"mw_mg\",\"mw_filt\",\"filter_mode\",\"x_mod_amt\",\"v2_pw\",\"v2_detune\",\"vel_amt\",\"thump\",\"bright\",\"bass\"]"
               "}"
             "}}");
     }
@@ -2103,6 +2105,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
     if (EQ(key, "drive"))     return snprintf(buf, buf_len, "%.4f", inst->p_drive);
     if (EQ(key, "engine"))    return snprintf(buf, buf_len, "%s", ENGINE_NAMES[clampi(inst->engine, 0, 1)]);
     if (EQ(key, "keys"))      return snprintf(buf, buf_len, "%s", KEYS_NAMES[clampi(inst->keys_mode, 0, 2)]);
+    if (EQ(key, "bass"))      return snprintf(buf, buf_len, "%s", BASS_NAMES[clampi(inst->bass_mode, 0, 1)]);
     if (EQ(key, "thump"))     return snprintf(buf, buf_len, "%.4f", inst->p_thump);
     if (EQ(key, "bright"))    return snprintf(buf, buf_len, "%.4f", inst->p_bright);
     if (EQ(key, "unit"))      return snprintf(buf, buf_len, "%u", (unsigned)inst->unit);
@@ -2250,6 +2253,7 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
         ST_I("preset",       inst->p_preset);
         ST_I("unit",         inst->unit);
         ST_S("keys",         KEYS_NAMES[clampi(inst->keys_mode, 0, 2)]);
+        ST_S("bass",         BASS_NAMES[clampi(inst->bass_mode, 0, 1)]);
         ST_F("thump",        inst->p_thump);
         ST_F("bright",       inst->p_bright);
 

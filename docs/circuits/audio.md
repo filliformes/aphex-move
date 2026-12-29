@@ -111,7 +111,7 @@ M = computed in the recipe, L = inside a named constant, N = no effect, with the
 | Part | Job | Verdict |
 |---|---|---|
 | R78, R79 (4.7k, 6.8k) | saw x 0.591 to the comparator | L |
-| R48, R70, R83, VR11 (560k, 100k, 100k, 1MB) | threshold 0 to 1.918 V: gone at 0.898 of the knob. The EXT PWM jack replaces the fixed 2.11 V | M |
+| R48, R70, R83, VR11 (560k, 100k, 100k, 1MB) | threshold 0 to 2.095 V: gone at 0.823 of the knob. R83 is between the wiper and pin 3 and carries no current. The EXT PWM jack replaces the fixed 2.095 V | M |
 | zigzag from wiper to pin 3, no value printed | | N: no current |
 | IC6a, R81 (330k); R80 (43k); D13, D12, R85, R86, R84, IC6b, R82, R76 (4.7k, 56k to +15 V) | pulse, saw, triangle | M, L |
 | SW-2, R57 (12k), R59 (47) | **no mixer, no level knob**: straight into the filter | M |
@@ -352,7 +352,7 @@ So about 140 instructions per 88.2 kHz sample for a saw patch: 25 to 35 us per b
 ### 5.10 MS-10 differences
 | | MS-20 | MS-10 |
 |---|---|---|
-| PW | `vth1 = 3.489 w` | `vth1 = 3.244 w` at the saw's scale; with the jack used, `1.537 V w` |
+| PW | `vth1 = 3.489 w` | `vth1 = 3.543 w` at the saw's scale; with the jack used, `1.691 V w` |
 | Into the filter | node 13, then the high-pass | millivolts at pin 3, table in 4.4; levels fixed |
 | External input | gain 1 | `(1M || 1M w) / (4.7k + 1M (1 - w))`, clamp +-13.5 V, x 0.0099 into pin 3 |
 | VCA | 3.55, pole 6.3 kHz | 9.2, pole 7.0 kHz, twice the distortion |
@@ -532,6 +532,7 @@ C code against circuit (`audio_compare.py`): curve within -74 dB on the MS-20 an
 8. **End of a note.** The VCA shuts at about 0.45 V. With real exponential releases, notes stop at 2.4 to 2.6 time constants.
 9. Triangle without its flat top; PW that stops at 5 % instead of fading out; pulse edges too fast (+0.7 to +2.4 dB from 6 to 10 kHz).
 10. Bass: 5 Hz today, 12 Hz with 28 to 55 Hz in the machine. At volume 10 a low E loses 5 dB. **Faithful here hurts bass presets**: proposal, freeze the corner at the value of volume 7 (28 Hz).
+    Done as the parameter `bass`: Full freezes it, MS-20 lets the pot move it. Aphex's Volume is linear in amplitude, so its 0.7 is 0.88 of the pot's travel: the machine is then at 39 Hz, and Full gives 1.2 dB more at 41 Hz than the machine, 2.8 dB at Volume 1.
 11. `pb_vca_in` adds to the envelope; the machine takes the higher.
 12. Feedback: +0.5 at most, in phase, taken after the limiter. The machine: up to 2.2 times, inverted.
 

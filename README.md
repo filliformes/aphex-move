@@ -94,6 +94,8 @@ New controls:
 - **Thump** (Modern): how much control voltage reaches the sound. 1 is the machine.
 - **Bright** (Modern): opens the output stage of the first MS-20. 0 is the machine, 1 is
   18 kHz.
+- **Bass** (Modern): `Full` keeps the low end at any Volume. `MS-20` lets the volume pot thin it,
+  as on the machine.
 - **S&H Rate**, **S&H Smooth** (MG / ESP): clock and glide of the sample and hold.
 - **PWM Depth** (VCO 1+2): MG on the pulse width of VCO 1.
 - New options at the end of existing lists: noise `MS-20 Pink`; pitch mode `MS-20`;
@@ -127,7 +129,7 @@ New controls:
 Menu-only extras live on most pages (Sync/FM/Detune on VCO; Color on Mixer; MG PW; Filter
 Mode, X-Mod, **Vel→Amp** on Modern; PWM In and EG-trigger jacks on Patchbay). The newer
 controls are in the menus too: Engine and Keys on Patch, PWM Depth on VCO 1+2, S&H Rate
-and S&H Smooth on MG / ESP, Thump and Bright on Modern.
+and S&H Smooth on MG / ESP, Thump, Bright and Bass on Modern.
 
 ## Patchbay (MS-20 input jacks)
 

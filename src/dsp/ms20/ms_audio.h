@@ -50,8 +50,8 @@ typedef struct {
     int   machine;        /* MS_M20, MS_M10, MS_M20L. All tables are kept: switching costs nothing */
     int   wave1;          /* MS_W1_... */
     int   wave2;          /* MS_W2_...; the MS-10 has no VCO 2 */
-    float pw;             /* PW (VR9; VR11), travel 0..1: width 50 % down to nothing at 0.835 (MS-10 0.898) */
-    int   pwm_jack;       /* MS-10: 1 = a cable in EXT PWM, in->pwm replaces the fixed 2.11 V and PW is its depth. 0: in->pwm adds to the threshold */
+    float pw;             /* PW (VR9; VR11), travel 0..1: width 50 % down to nothing at 0.835 (MS-10 0.823) */
+    int   pwm_jack;       /* MS-10: 1 = a cable in EXT PWM, in->pwm replaces the fixed 2.095 V and PW is its depth. 0: in->pwm adds to the threshold */
     float vth2;           /* V, threshold of the narrow pulse: MS_VTH2 = the machine, 4.2 %. Width w: 2.936 (1 - 2 w) */
     float mix1, mix2;     /* VCO 1 LEVEL (VR13), VCO 2 LEVEL (VR14), travel 0..1. The MS-10 has none: see mixer10 */
     float mix_sub;        /* sub-oscillator, travel 0..1 of an extra 100kA pot */
@@ -98,7 +98,7 @@ typedef struct {
 } ms_machine_t;
 static const ms_machine_t ms_machine[MS_MACHINES] = {
     { 8200.0f, 220.0f, { 680e3f, 1e6f },   180e3f, 100e-12f, 10e-6f, 1e-6f,  2350.0f, 3.4893f, 1.0f,         1 },
-    { 3300.0f, 220.0f, { 470e3f, 680e3f }, 150e3f, 100e-12f, 10e-6f, 1e-6f,  0.0f,    3.2438f, 0.591304348f, 0 },
+    { 3300.0f, 220.0f, { 470e3f, 680e3f }, 150e3f, 100e-12f, 10e-6f, 1e-6f,  0.0f,    3.5430f, 0.591304348f, 0 },
     { 3300.0f, 220.0f, { 240e3f, 240e3f }, 50e3f,  0.0f,     10e-6f, 10e-6f, 2350.0f, 3.4893f, 1.0f,         1 },
 };
 #define MS_VCA_VB   (1.0f / 1.1f)   /* R125 100k, R122 1M | R87, R72 | R47, R48: open voltage per volt of envelope, behind 90.9k */
@@ -299,7 +299,7 @@ MS_COLD void ms_audio_set(ms_audio_t *t, const ms_audio_p *q) {
         g[MS_AG_V1] = a->k10 * (p.mixer10 ? ms_audio_lv(x1, a->Rs) / ms_audio_lv(1.0f, a->Rs) : 1.0f); g[MS_AG_V2] = 0.0f;
         g[MS_AG_SUB] = c->k10 * ms_audio_lv(xs, c->Rs) / ms_audio_lv(1.0f, c->Rs); g[MS_AG_NOISE] = n->k10 * ms_audio_lv(xn, n->Rs) / ms_audio_lv(1.0f, n->Rs);
         g[MS_AG_FB] = p.fb > 0.0f ? 1e6f * p.fb / (1.0f + p.fb) / (4700.0f + 1e6f * (1.0f - p.fb)) : 0.0f;          /* VR8, R50 1M, R47 4.7k */
-        g[MS_AG_PW] = p.pwm_jack ? 1.537f * p.pw : M->vpw * p.pw;
+        g[MS_AG_PW] = p.pwm_jack ? 1.6912f * p.pw : M->vpw * p.pw;
     }
     g[MS_AG_PW] *= ms_audio_ok(p.tol_pw, 0.5f, 1.5f, 1.0f);
     g[MS_AG_PW2] = p.wave2 == MS_W2_NARROW ? ms_audio_ok(p.vth2, -4.0f, 4.0f, MS_VTH2) + ms_audio_ok(p.tol_vth2, -1.0f, 1.0f, 0.0f) : 0.0f;

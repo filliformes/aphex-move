@@ -81,7 +81,7 @@
           "knobs": ["drift","drive","key_track","ms10_mode","v1_drift","v2_drift","mw_mg","mw_filt"],
           "params": [
             "drift","drive","key_track","ms10_mode","v1_drift","v2_drift","mw_mg","mw_filt",
-            "filter_mode","x_mod_amt","v2_pw","v2_detune","vel_amt","thump","bright"
+            "filter_mode","x_mod_amt","v2_pw","v2_detune","vel_amt","thump","bright","bass"
           ]
         }
       }
@@ -178,6 +178,7 @@
       {"key":"keys","name":"Keys","type":"enum","default":"Last","options":["Last","MS-20","MS-20 Slow"],"description":"Last: newest note, always triggers. MS-20: highest note, one trigger, glide freezes on release. Slow: with the machine's 8 to 15 ms of delay"},
       {"key":"thump","name":"Thump","type":"float","min":0,"max":1,"step":0.01,"default":1,"description":"How much of the control voltages reaches the sound, 1 = the machine"},
       {"key":"bright","name":"Bright","type":"float","min":0,"max":1,"step":0.01,"default":0,"description":"Opens the output stage of the first MS-20: 0 = the machine, 1 = 18 kHz"},
+      {"key":"bass","name":"Bass","type":"enum","default":"Full","options":["Full","MS-20"],"description":"Full: the low end stays when Volume goes up. MS-20: the volume pot thins it, 29 Hz at 0.5, 55 Hz at 1"},
       {"key":"sh_rate","name":"S&H Rate","type":"float","min":0,"max":1,"step":0.01,"default":0.3,"description":"Clock of the sample and hold, 0.05 to 20 Hz"},
       {"key":"sh_smooth","name":"S&H Smooth","type":"float","min":0,"max":1,"step":0.01,"default":0,"description":"Glide of the sample and hold"},
       {"key":"v1_pwm_depth","name":"PWM Depth","type":"float","min":0,"max":1,"step":0.01,"default":0,"description":"MG on the pulse width of VCO 1"},

@@ -265,8 +265,8 @@ int main(int argc, char **argv) {
     p = d; p.machine = MS_M10; static const double pin3[4] = { 6.6, 4.98, 3.72, 0 }; static const char *wn[3] = { "triangle", "saw", "pulse" };
     for (int w = 0; w < 3; w++) { p.wave1 = w; mix_run(&p, f110, 1, X, NF); snprintf(s, sizeof s, "MS-10 pin 3, %s, mV pp", wn[w]); pct(s, 1e3 * (w == 0 ? span(X, NF) : amp(X, NF, f110) * (w == 1 ? M_PI : M_PI / 2)), pin3[w], 2); }
     p.wave1 = MS_W1_SAW; p.mix1 = 0; mix_run(&p, f110, 1, X, NF); pct("MS-10, VCO 1 LEVEL at 0, machine: still there, mV pp", 1e3 * M_PI * amp(X, NF, f110), 4.98, 2); p.mixer10 = 1; mix_run(&p, f110, 1, X, NF); line("MS-10, mixer10 = 1: silent, V", span(X, NF), 0, 0);
-    p = d; p.machine = MS_M10; p.wave1 = MS_W1_PULSE; p.pw = 0.88f; mix_run(&p, f110, 1, X, NF); a = span(X, NF); p.pw = 0.91f; mix_run(&p, f110, 1, X, NF); line("MS-10 pulse ends between 0.88 and 0.91 of the knob (recipe 0.898)", a > 3e-3 && span(X, NF) < 1e-9, 1, 1);
-    p.pw = 1; p.pwm_jack = 1; IN.pwm = 1.0f; mix_run(&p, co(25), 1, X, NF); IN.pwm = 0; tol("MS-10, 1 V in EXT PWM, PW 10: width, %", 50 * (1 - mean(X, NF) / 1.855e-3), 50 * (1 - 1.537 / 2.913), 0.5);
+    p = d; p.machine = MS_M10; p.wave1 = MS_W1_PULSE; p.pw = 0.80f; mix_run(&p, f110, 1, X, NF); a = span(X, NF); p.pw = 0.84f; mix_run(&p, f110, 1, X, NF); line("MS-10 pulse ends between 0.80 and 0.84 of the knob (recipe 0.823)", a > 3e-3 && span(X, NF) < 1e-9, 1, 1);
+    p.pw = 1; p.pwm_jack = 1; IN.pwm = 1.0f; mix_run(&p, co(25), 1, X, NF); IN.pwm = 0; tol("MS-10, 1 V in EXT PWM, PW 10: width, %", 50 * (1 - mean(X, NF) / 1.855e-3), 50 * (1 - 1.691 / 2.913), 0.5);
 
     /* flags and unit tolerances */
     p = d; p.bright = 1; vca_sine(&p, 1000, 0.02, 5, 0); a = H[1]; double fp = 18000; vca_sine(&p, fp, 0.02, 5, 0); tol("bright 1: 18 kHz against 1 kHz, dB", db(H[1] / a), -3.0, 0.4); p.bright = 0; vca_sine(&p, 1000, 0.02, 5, 0); a = H[1]; vca_sine(&p, fp, 0.02, 5, 0); info("bright 0: the same", db(H[1] / a));

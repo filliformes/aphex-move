@@ -37,6 +37,7 @@ typedef struct {
     int   v2_scale, v2_wave, v2_sync;
     float v2_fine, v2_detune, v2_pw, xmod;
     float mix1, mix2, sub, noise, mix_esp, fb;
+    int   bass;                                 /* 0 full; 1 the machine: the volume pot moves the corner of C33, 17 to 55 Hz */
     int   noise_color;                          /* 0 white, 1 true pink, 2 the machine's pink */
     float vco_mg, vco_eg;                       /* -1..1, travel of the pots */
     float lpf_cut, lpf_reso, lpf_mg, lpf_eg, hpf_cut, hpf_reso, hpf_mg, hpf_eg, key_track;
@@ -174,7 +175,7 @@ MS_COLD void ms_engine_set(ms_engine_t *e) {
     a.machine = p->ms10 ? MS_M10 : (later ? MS_M20L : MS_M20);
     a.wave1 = p->v1_wave; a.wave2 = p->v2_wave;
     float w = ms_clamp(ms_min(p->v1_pw, 1.0f - p->v1_pw), 0.0f, 0.5f);                       /* 0.5 = square; 0.05 and 0.95 = the end, where the pulse vanishes */
-    a.pw = (w <= 0.0505f ? 3.3f : 2.915f * (1.0f - 2.0f * w)) / (p->ms10 ? 3.2438f : 3.4893f);
+    a.pw = (w <= 0.0505f ? 3.3f : 2.915f * (1.0f - 2.0f * w)) / (p->ms10 ? 3.5430f : 3.4893f);
     a.vth2 = fabsf(p->v2_pw - 0.5f) < 0.005f ? MS_VTH2 : 2.935f * (1.0f - 2.0f * ms_clamp(ms_min(p->v2_pw, 1.0f - p->v2_pw), 0.02f, 0.5f));
     static const float Rs1[4] = { 9090.91f, 100000.0f, 6367.04f, 1000.0f }, Rs2[4] = { 100000.0f, 6367.04f, 6367.04f, 4098.03f };
     a.mix1 = ms_engine_level(p->mix1, Rs1[p->v1_wave & 3]); a.mix2 = p->ms10 ? 0.0f : ms_engine_level(p->mix2, Rs2[p->v2_wave & 3]);
@@ -183,7 +184,7 @@ MS_COLD void ms_engine_set(ms_engine_t *e) {
     a.noise_jacks = e->use_noise; a.mixer10 = 1;
     a.drive = ms_exp2(3.32193f * ms_clamp(p->drive, 0.0f, 1.0f)); a.fb = ms_clamp(p->fb, 0.0f, 1.0f);              /* 1 .. 10 */
     a.volume = p->ms10 ? p->volume : ms_engine_volume(p->volume);
-    a.bass_lock = 1; a.thump = p->thump; a.bright = p->bright;
+    a.bass_lock = !p->bass; a.thump = p->thump; a.bright = p->bright;
     a.br = ms_clamp(4.5f * MS_F(MS_T_BR, 0.15f), 3.0f, 6.5f); a.temp = 27.0f + e->heat;
     a.tol_gbw = MS_F(MS_T_GBW, 0.1f); a.tol_slew = MS_F(MS_T_SLEW, 0.15f); a.tol_pw = 1.0f + 0.025f * u * z[MS_T_PW]; a.tol_vth2 = 0.05f * u * z[MS_T_NARROW]; a.tol_c35 = MS_F(MS_T_C35, 0.12f);
     ms_audio_set(&e->audio, &a);
