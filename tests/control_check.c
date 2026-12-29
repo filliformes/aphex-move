@@ -114,6 +114,8 @@ static void behaviour(void) {
     rig_new(&r); rig_set(&r); r.in.gate1 = 1; run(&r, .1); line("EG1 TRIG IN: opens EG1 only", r.o.gate1 && !r.o.gate2 && r.t.E == 0 && r.t.F < .01, 1, 1);
     rig_new(&r); r.p.key_delay = 1; rig_set(&r); r.in.gate12 = 1; run(&r, .1); line("EXT TRIG IN: opens both", r.o.gate1 && r.o.gate2 && r.t.E > 4.9, 1, 1);
     rig_new(&r); r.p.key_delay = 1; rig_set(&r); run(&r, .1); r.in.gate12 = 1; n = 0; while (r.t.E == 0) { step(&r); n++; } near_("EXT TRIG IN, key delay on: only the one-shot (ms)", MS(n), 7.1, .05);
+    rig_new(&r); r.p.one_shot = 1; rig_set(&r); run(&r, .1); key(&r, 1); n = 0; while (r.t.E == 0) { step(&r); n++; } near_("one_shot without key_delay: key to the first rise of E (ms)", MS(n), 7.1, .05);
+    rig_new(&r); rig_set(&r); key(&r, 1); r.in.plug1 = 1; run(&r, .1); line("a plug in EG1 TRIG IN: the key opens EG2 only", !r.o.gate1 && r.o.gate2 && r.t.F > 9.99, 1, 1);
     rig_new(&r); r.p.e1_delay = 100e3f; rig_set(&r); key(&r, 1); run(&r, .2); r.in.key = 0; run(&r, .5); line("EG1, key shorter than Delay: movement (V)", 10 - r.t.F, 0, 0);
     /* MS-10 routing, both sustain laws */
     rig_new(&r); r.p.ms10 = 1; r.p.e2_sustain = .4f; rig_set(&r); key(&r, 1); run(&r, .004); line("MS-10: the pitch gets node 24", fabs(r.o.eg_pitch - r.o.n24) < 1e-6 && r.o.n24 > .2, 1, 1);

@@ -39,10 +39,15 @@ def state(p):                                          # save and restore: every
         except ValueError: return u == v
     d = [k for k in P if not same(a.get(k), b.get(k))]
     return p, d, len(st)
-def spec(x): F, S = spectrum(x); return S
 def switch(a):                                         # a change of switch in a held note: no bang
     k, v, w = a; s = Synth(SO); s.set('drift', 0.0); s.set(k, v); s.on(45, 100); s.render(200); y = s.render(40)[:, 0]; s.set(k, w); z = s.render(60)[:, 0]
     return k, w, clicks(np.concatenate([y[-600:], z[:2000]]))[0], max(clicks(y)[0], clicks(z[-3000:])[0]), float(np.abs(z).max() / max(np.abs(y).max(), np.abs(z[-3000:]).max()))
+def legacy(a):                                         # nothing of a wild patch on one board may reach the next patch on another
+    r0, m0 = a; s = Synth(SO); s.set('filter_rev', r0); s.set('ms10_mode', m0)
+    for k, v in (('mix_v1', 1.0), ('mix_v2', 1.0), ('mix_sub', 1.0), ('mix_fb', 1.0), ('drive', 1.0), ('lpf_reso', 1.0), ('hpf_reso', 1.0), ('lpf_cut', .9), ('hpf_cut', .4), ('volume', 1.0), ('e2_hold', 10.0), ('e2_rel', 4.0)): s.set(k, v)
+    s.on(33, 127); s.render(300); s.off(33); s.render(8); s.set('preset', 'Init'); s.set('drift', 0.0); s.set('mix_v2', 0.0); s.render(400)
+    s.on(48, 100); y = s.render(200)[:, 0]; f = Synth(SO); f.set('drift', 0.0); f.set('mix_v2', 0.0); f.render(400); f.on(48, 100); z = f.render(200)[:, 0]
+    d = [float(db(rms(y[i:i + 4410])) - db(rms(z[i:i + 4410]))) for i in range(0, 22050, 4410)]; return a, max(map(abs, d))
 fails = 0
 def out(ok, name, val=''):
     global fails; fails += not ok; print(('ok   ' if ok else 'FAIL ') + '%-58s %s' % (name, val))
@@ -59,7 +64,9 @@ if __name__ == '__main__':
         r = q.map(state, PRE); out(not any(x[1] for x in r), 'state: every value comes back, 41 presets', [x[:2] for x in r if x[1]][:4]); out(max(x[2] for x in r) < 4000, 'longest state, bytes', max(x[2] for x in r))
         S = [('filter_rev', 'REV.1 KORG-35', 'REV.2 OTA'), ('filter_rev', 'REV.2 OTA', 'REV.1 KORG-35'), ('ms10_mode', 'Off', 'On'), ('ms10_mode', 'On', 'Off'), ('engine', 'Circuit', 'Classic'), ('engine', 'Classic', 'Circuit')] + \
             [('filter_mode', a, b) for a, b in (('HP+LP', 'LP only'), ('LP only', 'HP only'), ('HP only', 'Notch'), ('Notch', 'HP+LP'))] + [('v1_wave', 'Saw', 'Tri'), ('v1_wave', 'Tri', 'PW-Square'), ('v2_wave', 'Saw', 'Ring'), ('v2_sync', 'Off', 'On')]
+        q_legacy = q.map(legacy, [(r, m) for r in P['filter_rev']['options'] for m in ('Off', 'On')])
         for k, w, c, ref, ov in q.map(switch, S): out(c < 6 * ref + .02 and ov < 2.5, 'switch %s to %s: click against the wave, overshoot' % (k, w), '%.3f / %.3f, x%.2f' % (c, ref, ov))
+    for a, d in q_legacy: out(d < .5, 'wild patch on %s / MS-10 %s, then Init: worst 0.1 s against a fresh Init, dB' % a, '%.2f' % d)
     s = Synth(SO); s.set('state', '\n'.join('%s=%s' % (k, v) for k, v in (('preset', 1), ('lpf_cut', .4))) + '\n'); out(s.get('engine') == 'Classic' and s.get('lpf_cut') == '0.4000', 'a patch without the key keeps the Classic engine', s.get('engine'))
     s = Synth(SO); out(s.get('engine') == 'Circuit', 'a new instance plays the circuit'); s.set('preset', 'Acid Squelch'); a = s.get('lpf_reso'); s.set('lpf_cut', .77); s.set('engine', 'Classic'); b = s.get('lpf_reso'), s.get('lpf_cut'); s.set('engine', 'Circuit')
     out(b == ('0.7800', '0.4000') and s.get('lpf_cut') == '0.7700' and s.get('lpf_reso') == a, 'each engine keeps its own version of the patch', (a, b, s.get('lpf_cut')))

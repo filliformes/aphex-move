@@ -76,7 +76,7 @@ typedef struct {
     float depth, depth_to, depth_mw, smooth;
     float level, level_to;
     float vel, vel_db;
-    int   trig_btn, trig_hold, gate1, gate12;
+    int   trig_btn, trig_hold, gate1, gate12, over1, over12;        /* over: the contact has taken the envelopes from the keyboard */
     float heat, heat_to, heat_set; int heat_n; ms_rng_t rng;                  /* slow walk of the temperature, K */
     float walk1, walk2, walk1_to, walk2_to;
     float bend;                                                     /* semitones */
@@ -108,6 +108,7 @@ static inline float ms_engine_volume(float x) {
     return 0.5f * (a + b);
 }
 
+static inline int ms_engine_cv2(const ms_patch_t *p) { return p->jack[MS_J_CV2] != 0 && p->jack[MS_J_CV2] != 5; }             /* a plug in VCO 2 CV IN takes it off the keyboard line */
 static inline int ms_engine_wants(const ms_patch_t *p, int esp) {                       /* does a jack carry the ESP (1), or noise and S&H (0) ? */
     const int *j = p->jack;
     if (esp) return j[MS_J_KBD] == 1 || j[MS_J_TOTAL] == 2 || j[MS_J_TOTAL] == 3 || j[MS_J_FREQ] == 2 || j[MS_J_HPF] == 2 || j[MS_J_LPF] == 2 || j[MS_J_VCA] == 2
@@ -131,7 +132,7 @@ MS_COLD void ms_engine_set_pitch(ms_engine_t *e) {
     q.mg = p->vco_mg; q.eg = p->vco_eg;
     q.porta = p->glide > 0.001f ? p->glide * (1.0f / 3.0f) : 0.0002f;                       /* the time shown = 95 % of the way */
     q.kbd = p->jack[MS_J_KBD] == 0 ? MS_KBD_KEYS : (p->jack[MS_J_KBD] == 5 ? MS_KBD_OPEN : MS_KBD_JACK);
-    q.cv2 = p->jack[MS_J_CV2] != 0 && p->jack[MS_J_CV2] != 5;
+    q.cv2 = ms_engine_cv2(p);
     q.sync = p->v2_sync; q.xmod = p->xmod;
     q.freeze = p->keys != 0; q.jump = p->keys == 0;
     q.t1 = 27.0f + e->heat + e->walk1; q.t2 = 27.0f + e->heat + e->walk2;
@@ -153,7 +154,8 @@ MS_COLD void ms_engine_set(ms_engine_t *e) {
 
     e->use_noise = ms_engine_wants(p, 0); e->use_esp = ms_engine_wants(p, 1);
     ms_control_p c; ms_control_default(&c);
-    c.ms10 = p->ms10; c.key_delay = 0; c.single_trigger = 0; c.comfort_sustain = 1;         /* the keys section already gives the machine's triggers and delays */
+    c.ms10 = p->ms10; c.key_delay = 0; c.single_trigger = 0; c.comfort_sustain = 1;         /* the keys section already gives the machine's triggers, and the 8.4 ms of its detector */
+    c.one_shot = p->keys == 2;
     c.e2_attack = ms_ctl_ohm_attack(p->e2_atk); c.e2_sustain = p->e2_sus;
     c.e2_decay = ms_ctl_ohm_decay(p->e2_dcy, ms_ctl_sustain_travel(p->e2_sus, 1)); c.e2_release = ms_ctl_ohm_release(p->e2_rel, p->ms10);
     c.e2_hold = p->e2_hold > 0.003f ? ms_ctl_ohm_hold(p->e2_hold) : 0.0f;
@@ -187,7 +189,7 @@ MS_COLD void ms_engine_set(ms_engine_t *e) {
     ms_audio_set(&e->audio, &a);
     const float level_was = e->level_to;
     e->level_to = MS_LEVEL * (p->ms10 ? 1.0f / MS_AUDIO_FS10 : (later ? MS_VCA2_MATCH / MS_AUDIO_FS20 : 1.0f / MS_AUDIO_FS20));
-    if (e->ready && level_was != e->level_to && level_was > 0.0f) { e->audio.out *= level_was / e->level_to; e->level = e->level_to; }      /* another machine: its volts are worth more or less. ms_audio_out bridges the step, in the new volts */
+    if (e->ready && level_was != e->level_to) { e->level = e->level_to; ms_audio_discharge(&e->audio); memset(&e->down, 0, sizeof e->down); }      /* another machine; ms_engine_render has faded out */
 
     /* filters. Unit to unit: the scale turns around knob 5 */
     float lo = 1.0f - p->hpf_cut; lo *= lo; lo *= lo;                                         /* the high-pass goes down to 8 Hz, as on the machine: at 20 it would thin the bass */
@@ -207,7 +209,7 @@ MS_COLD void ms_engine_set(ms_engine_t *e) {
         f.tol_peak_h = 1.0f + 0.02f * u * z[MS_T_KNEE]; f.tol_peak_l = 1.0f + 0.02f * u * z[MS_T_KNEE + 1]; f.temp = 27.0f + e->heat;
         ms_k35_set(&e->k35, &f);
         e->per_oct = MS_K35_VPO; e->cut_h_to = ms_k35_volts(MS_K35_KIND_HP, hh); e->cut_l_to = ms_k35_volts(p->ms10 ? MS_K35_KIND_MS10 : MS_K35_KIND_LP, hl);
-        const float k = (p->ms10 ? 2.12f : 1.85f) * MS_K35_VPO;                             /* octaves per volt at EG2/EXT and MG/T.EXT, to volts at pin 1 */
+        const float k = (p->ms10 ? 2.18f : 1.89f) * MS_K35_VPO;                             /* octaves per volt at EG2/EXT and MG/T.EXT, to volts at pin 1 */
         e->eg_h = k * p->hpf_eg; e->eg_l = k * p->lpf_eg; e->mg_h = k * p->hpf_mg; e->mg_l = k * p->lpf_mg;
     }
     e->notch = 4.0f * p->hpf_cut * e->per_oct;
@@ -223,7 +225,10 @@ MS_COLD void ms_engine_set(ms_engine_t *e) {
     x.active = e->use_esp ? MS_ESP_USE_JACKS | (p->jack[MS_J_KBD] == 1 || p->jack[MS_J_TOTAL] == 2 || p->jack[MS_J_CV2] == 1 ? MS_ESP_USE_CV : 0) : 0;
     x.ms10 = p->ms10 && x.active; x.pitch_mode = p->esp_mode; x.trig_inv = p->esp_pol;
     x.level = 0.5f * p->esp_gain; x.lo_cut = p->esp_lo; x.hi_cut = p->esp_hi; x.threshold = p->esp_thr;
-    float un = ms_esp_unison(x.cv_load), cv = ms_clamp(p->esp_cv, 0.0f, 1.0f); x.cv_adjust = cv <= 0.5f ? 2.0f * cv * un : un + (2.0f * cv - 1.0f) * (1.0f - un);
+    /* CV OUT has 820 ohm behind it and the scale resistors in front: another scale moves the pitch by up to 18 cents, on the machine. Track and Quantized stay in tune */
+    const float r1 = 800e3f / (float)(1 << p->v1_scale), r2 = 800e3f / (float)(1 << p->v2_scale);
+    x.cv_load = p->jack[MS_J_KBD] != 1 || p->ms10 ? (p->jack[MS_J_KBD] == 1 ? r1 : r2) : (ms_engine_cv2(p) ? r1 : r1 * r2 / (r1 + r2));
+    float un = ms_esp_unison(p->esp_mode == 3 ? 133333.0f : x.cv_load), cv = ms_clamp(p->esp_cv, 0.0f, 1.0f); x.cv_adjust = cv <= 0.5f ? 2.0f * cv * un : un + (2.0f * cv - 1.0f) * (1.0f - un);
     x.lag = powf(10.0f, p->esp_slew - 0.1f); x.env_atk = p->esp_atk; x.env_rel = p->esp_rel;
     x.tol_rc_lo = MS_F(MS_T_ESP, 0.05f); x.tol_pot_lo = MS_F(MS_T_ESP + 1, 0.1f); x.tol_rc_hi = MS_F(MS_T_ESP + 2, 0.05f); x.tol_pot_hi = MS_F(MS_T_ESP + 3, 0.1f);
     x.tol_avg = MS_F(MS_T_ESP + 4, 0.05f); x.tol_c1 = MS_F(MS_T_ESP + 5, 0.1f); x.tol_thr = MS_F(MS_T_ESP + 6, 0.025f); x.tol_c17 = MS_F(MS_T_ESP + 7, 0.05f);
@@ -280,6 +285,18 @@ static inline int ms_engine_contact(const ms_engine_t *e, int src, float wheel, 
     return v > (was ? -0.1f : 0.1f);
 }
 
+/* EG1 TRIG IN and EXT TRIG IN. On the machine a plug takes the envelopes off the keyboard. Here a key still plays them, until the contact closes for the
+ * first time during the note: from then on the contact alone drives them, as on the machine, and they repeat at its rate while the key is held */
+MS_COLD void ms_engine_jacks(ms_engine_t *e, const int *j, float wheel, ms_control_in *ci) {
+    const int was1 = e->gate1, was12 = e->gate12;
+    e->gate1 = j[MS_J_TRIG1] ? ms_engine_contact(e, j[MS_J_TRIG1], wheel, was1) : 0; e->gate12 = j[MS_J_TRIG12] ? ms_engine_contact(e, j[MS_J_TRIG12], wheel, was12) : 0;
+    if (e->keys.new_key || !e->keys.gate) e->over1 = e->over12 = 0;
+    if (e->gate12 && !was12 && !e->over12 && e->keys.gate) { e->over12 = 1; ci->new_key = 1; }
+    if (e->gate1 && !was1) e->over1 = 1;
+    if (e->over12) ci->key = 0;
+    ci->plug1 = e->over1 && e->keys.gate;
+}
+
 /* One 44.1 kHz sample. in: line-in, -1..1. ext: another audio source for EXT SIG IN, volts. wheel: 0..5 V */
 static inline float ms_engine_tick(ms_engine_t *e, float in, float ext, float wheel) {
     const ms_patch_t *p = &e->p; const int *j = p->jack; ms_control_out *co = &e->co; ms_esp_out *eo = &e->eo;
@@ -288,8 +305,7 @@ static inline float ms_engine_tick(ms_engine_t *e, float in, float ext, float wh
 
     ms_control_in ci; memset(&ci, 0, sizeof ci);
     ci.key = e->keys.gate; ci.new_key = e->keys.new_key;
-    if (MS_UNLIKELY(j[MS_J_TRIG1])) e->gate1 = ms_engine_contact(e, j[MS_J_TRIG1], wheel, e->gate1); else e->gate1 = 0;
-    if (MS_UNLIKELY(j[MS_J_TRIG12])) e->gate12 = ms_engine_contact(e, j[MS_J_TRIG12], wheel, e->gate12); else e->gate12 = 0;
+    if (MS_UNLIKELY(j[MS_J_TRIG1] | j[MS_J_TRIG12])) ms_engine_jacks(e, j, wheel, &ci); else e->gate1 = e->gate12 = e->over1 = e->over12 = 0;
     ci.gate1 = e->gate1; ci.gate12 = e->gate12;
     if (MS_UNLIKELY(e->trig_btn)) {                                                          /* closed until the decay has settled */
         if (e->trig_btn == 2) { e->trig_btn = 1; ci.new_key = 1; }

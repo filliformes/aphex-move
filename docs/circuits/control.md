@@ -328,6 +328,11 @@ counts the gate current, which slows the lowest rates: `V = (kf + sqrt((kf)^2 + 
 | `pb_eg1_trig`, `pb_eg12_trig` | a source above its threshold closes the contact. On the machine the keyboard is then disconnected; keep it connected, playing suffers otherwise. Worth adding: `MG Pulse`, which on the machine triggers when the pulse goes **low**, as the triangle starts to rise |
 | velocity | on the VCA **after** its threshold: a scaled envelope voltage would shorten soft notes and mute the softest |
 
+**In the assembled engine** (`ms_engine.h`, after an independent reading of the drawings, 2026-12-29; proved by `tests/join_check.c`)
+- *Trigger jacks.* J20 and J27 are switched: a plug takes the envelopes off the keyboard. In Aphex a key still plays them until the contact closes for the first time during the note; from then on the contact alone drives them, so an MG pulse repeats the envelope while a key is held.
+- *`keys` = MS-20 Slow.* The keys section gives the 8.4 ms of the detector, `one_shot` adds the 7 ms of C43 in front of EG2 only: EG1 opens after 8.4 ms, EG2 after 15.4.
+- *Octaves per volt.* 1.89 at the jacks of the first MS-20 (2.18 on the MS-10). R161 is counted once, as the 0.98 on node 24.
+
 ## 8. Tolerance and temperature (to replace the invented envelope drift)
 
 Resistors 5 %, tantalum 20 %, film 10 %, pots 20 %, inverter thresholds 6 to 9 V; 10 000 draws [sim].

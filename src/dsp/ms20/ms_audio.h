@@ -586,6 +586,11 @@ static inline float ms_audio_out(ms_audio_t *t, float y) {
     if (MS_UNLIKELY(t->off_out != 0.0f)) { o += t->off_out; t->off_out *= 0.9977f; if (fabsf(t->off_out) < 1e-7f) t->off_out = 0.0f; }     /* 5 ms */
     return o;
 }
+/* Another board: the capacitors of its VCA and output (C35, C34, C33) have never seen the charge of the first one. For the engine, which fades out before
+ * it changes boards. Without this, C8 of the later MS-20 left volts on C35 of the early one, and its VCA stayed shut for a third of a second */
+static inline void ms_audio_discharge(ms_audio_t *t) {
+    t->v35 = t->v6 = t->s = t->s9 = t->y1 = t->c33 = t->u = t->out = t->off_out = 0.0f; t->swap_out = 0;
+}
 /* 1 = shut, and the last note has left C33: the engine may stop calling this section until the envelope moves again */
 static inline int ms_audio_rest(const ms_audio_t *t) { return t->shut && fabsf(t->u) < 1e-4f && t->off_out == 0.0f; }
 

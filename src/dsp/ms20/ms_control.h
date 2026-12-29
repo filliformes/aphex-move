@@ -44,6 +44,7 @@
 typedef struct {
     int   ms10;             /* 1 = MS-10: R124 in the release, diode MG, and the pitch EG knob gets node 24 (no EG1 on that machine) */
     int   key_delay;        /* 1 = the machine's dead times: 8.4 ms (key detector), then 7.07 ms more for EG2 (one-shot). 0 = none */
+    int   one_shot;         /* 1 = only the 7.07 ms before each EG2 attack (C43), when the keys already come late from ms_keys_p.real_timing. key_delay includes it */
     int   single_trigger;   /* 1 = the machine: legato gives no new trigger, `new_key` is ignored. 0 = every `new_key` starts again */
     /* EG2. Pots in ohm, 0 .. 2M or 1M on the panel, 0 .. 5M accepted; see ms_ctl_ohm_*() for seconds */
     float e2_attack, e2_decay, e2_release, e2_hold;
@@ -77,6 +78,7 @@ typedef struct {
     int   new_key;          /* 1 for one sample at each new note, legato or not */
     int   gate1;            /* EG1 TRIG IN (J20) closed: EG1 only, no key detector in the way */
     int   gate12;           /* EXT TRIG IN (J27) closed, or the momentary switch: both */
+    int   plug1;            /* 1 = a plug in J20: its switch takes EG1 off the keyboard and off J27, only gate1 drives it. For J27 pass key = 0 */
     float sh_in;            /* V, J2 */
     float sh_clock;         /* V, J5; MS_CTL_SH_OPEN when open. Follows above 1.36 V */
     float mvca_in;          /* V, J10 */
@@ -117,7 +119,7 @@ typedef struct {
     float sh, shs, ksh, ksm, gm, target, ctl;
     uint32_t sh_ph, sh_inc, sh_wid;
     int glide, fresh, os, n_os, stage, det, tr2, gate, gate1, hi, ph;
-    int key_delay, retrig, ms10, sh_int, mvca_open;
+    int key_delay, one_shot, retrig, ms10, sh_int, mvca_open;
 } ms_control_t;
 
 /* ---- knob side, libm allowed ------------------------------------------------------------------------------------------------ */
@@ -235,7 +237,7 @@ static inline void ms_control_init(ms_control_t *t) {
 static inline void ms_control_snap(ms_control_t *t) { t->S = t->tS; t->share = t->tshare; t->wheel = t->twheel; t->glide = 0; }
 
 static inline void ms_control_set(ms_control_t *t, const ms_control_p *p) {
-    t->ms10 = p->ms10 != 0; t->key_delay = p->key_delay != 0; t->retrig = !p->single_trigger; t->mvca_open = p->mvca_open != 0;
+    t->ms10 = p->ms10 != 0; t->key_delay = p->key_delay != 0; t->one_shot = (p->key_delay | p->one_shot) != 0; t->retrig = !p->single_trigger; t->mvca_open = p->mvca_open != 0;
     t->kk = 0.0024706f;                                                                      /* C17 on R85 || (R84 + R83): 9.167 ms */
 
     /* EG2 */
@@ -309,19 +311,19 @@ static inline void ms_control_tick(ms_control_t *t, const ms_control_in *in, ms_
         det = t->det ? t->k <= 1.35f : t->k < -1.35f;
     } else t->k = det ? -13.5f : 13.5f;
     t->det = det;
-    int tr2 = det | (in->gate12 != 0), tr1 = tr2 | (in->gate1 != 0), again = (in->new_key != 0) & t->retrig;
+    int tr2 = det | (in->gate12 != 0), tr1 = (in->plug1 ? 0 : tr2) | (in->gate1 != 0), again = (in->new_key != 0) & t->retrig;
 
     /* EG2: one-shot, Hold, logic of IC23 */
     int start = tr2 & ((t->tr2 == 0) | again), g; t->tr2 = tr2;
     if (tr2) {
-        if (t->H > 0.4) t->H = t->key_delay ? t->H - t->kdis * t->H : 0.4;     /* D30 empties C42 to 0.4 V, the pot does the rest */
+        if (t->H > 0.4) t->H = t->one_shot ? t->H - t->kdis * t->H : 0.4;     /* D30 empties C42 to 0.4 V, the pot does the rest */
         else if (t->H > 1e-3) t->H -= t->kh * t->H;
-        t->os = t->key_delay ? (start ? t->n_os : t->os) : 0;
+        t->os = t->one_shot ? (start ? t->n_os : t->os) : 0;
         g = t->H < (t->gate ? MS_CTL_VON : MS_CTL_VOFF);
         if (t->os > 0) { t->os--; g = 0; }
     } else { t->os = 0; t->H += t->kh * (t->Ht - t->H); g = t->H < (t->gate ? MS_CTL_VON : MS_CTL_VOFF); }
     if (!g) t->stage = MS_CTL_REL;
-    else if ((t->gate == 0) | (start & (t->key_delay == 0))) t->stage = MS_CTL_ATT;
+    else if ((t->gate == 0) | (start & (t->one_shot == 0))) t->stage = MS_CTL_ATT;
     t->gate = g;
 
     /* C40. There is no sustain stage: the decay ends at the Sustain wiper and lifts it on its way */
