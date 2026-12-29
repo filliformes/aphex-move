@@ -10,7 +10,7 @@ open-source lutherie banner **Filliformes**.
 > line-in into pitch/envelope/gate CV, and a multi-source **analog drift** engine
 > that gives every instance its own personality. Two sound engines: a part-by-part
 > circuit model of the MS-10 and both MS-20s (default), and Classic, the earlier engine.
-> 41 factory patches, MS-10 collapse mode, and a "Modern" page of extras.
+> 41 factory patches, MS-10 collapse mode, and a set of modern extras.
 
 ---
 
@@ -56,7 +56,7 @@ mono, last-note priority.
 
 ## Two engines
 
-The `engine` parameter (Patch menu) picks the sound engine.
+The `engine` parameter (Patch page) picks the sound engine.
 
 - **Circuit** (default for new instances): the MS-10, the first MS-20 (REV.1, KORG-35
   filters) and the later MS-20 (REV.2, KLM-307 board, OTA filters and its own VCA). Each
@@ -87,17 +87,17 @@ What you notice in the Circuit engine:
 
 New controls:
 
-- **Keys** (Patch menu): `Last` (newest note, always triggers), `MS-20` (highest note,
+- **Keys** (Play page): `Last` (newest note, always triggers), `MS-20` (highest note,
   one trigger for overlapping notes, glide freezes on release), `MS-20 Slow` (the same,
   with the machine's 8 to 15 ms of delay). A held note comes back when a second one is
   released.
-- **Thump** (Modern): how much control voltage reaches the sound. 1 is the machine.
-- **Bright** (Modern): opens the output stage of the first MS-20. 0 is the machine, 1 is
+- **Thump** (Machine page): how much control voltage reaches the sound. 1 is the machine.
+- **Bright** (Machine page): opens the output stage of the first MS-20. 0 is the machine, 1 is
   18 kHz.
-- **Bass** (Modern): `Full` keeps the low end at any Volume. `MS-20` lets the volume pot thin it,
+- **Bass** (Machine page): `Full` keeps the low end at any Volume. `MS-20` lets the volume pot thin it,
   as on the machine.
-- **S&H Rate**, **S&H Smooth** (MG / ESP): clock and glide of the sample and hold.
-- **PWM Depth** (VCO 1+2): MG on the pulse width of VCO 1.
+- **S&H Rate**, **S&H Smooth** (Trig + S&H page): clock and glide of the sample and hold.
+- **PWM Depth** (Trig + S&H page): MG on the pulse width of VCO 1.
 - New options at the end of existing lists: noise `MS-20 Pink`; pitch mode `MS-20`;
   filter jacks `EG2 Amp`; Ext Sig `ESP Filter`; trigger jacks `MG Pulse`.
 
@@ -114,22 +114,22 @@ New controls:
 
 ## Pages (jog-wheel navigation, 8 encoders each)
 
-| Page | Knobs |
-|------|-------|
-| **Aphex** (root) | LPF Cut · LPF Peak · HPF Cut · HPF Peak · MG Freq · MG Depth · Drive · Volume |
-| Patch *(menu)* | Preset · Rnd Patch · Mutate · Rnd Mod · Reset Patch · Octave · M.Tune · Portamento |
-| VCO 1+2 | V1 Wave · V2 Wave · V1 PW · Pitch (V2) · Scale 1 · Scale 2 · Portamento · M.Tune |
-| Mixer | VCO 1 · VCO 2 · MG/T.EXT · EG1/EXT · ESP Aud · Sub · Noise · FB |
-| Filter | HPF Cut · HPF Peak · HPF MG · HPF EG · LPF Cut · LPF Peak · LPF MG · LPF EG |
-| Envelopes | E1 Delay · E1 Atk · E1 Rel · E2 Hold · E2 Atk · E2 Dcy · E2 Sus · E2 Rel |
-| MG / ESP | MG Freq · MG Shape · ESP Sig Lvl · ESP Lo Cut · ESP Hi Cut · ESP CV Adj · ESP Threshold · MG PW |
-| Patchbay | KBD CV · T.EXT · VCO Freq · HPF EG/Ext · LPF EG/Ext · Initial Gain · VCO 2 CV · Ext Sig |
-| Modern | Drift · Drive · KeyTrack · Filter Rev · MS-10 Mode · V1 Drift · MW→MG · MW→Filt |
+Twelve pages, most played first. Every parameter is on exactly one of them.
 
-Menu-only extras live on most pages (Sync/FM/Detune on VCO; Color on Mixer; MG PW; Filter
-Mode, X-Mod, **Vel→Amp** on Modern; PWM In and EG-trigger jacks on Patchbay). The newer
-controls are in the menus too: Engine and Keys on Patch, PWM Depth on VCO 1+2, S&H Rate
-and S&H Smooth on MG / ESP, Thump, Bright and Bass on Modern.
+| Page | Top row | Bottom row |
+|------|---------|------------|
+| **Main** | LPF Cut · LPF Peak · LPF EG · LPF MG | HPF Cut · HPF Peak · Drive · Volume |
+| Envelopes | EG2 Atk · Dcy · Sus · Rel | EG1 Atk · EG1 Rel · EG1 Delay · EG2 Hold |
+| VCO 1+2 | Wave 1 · Scale 1 · PW 1 · Level 1 | Wave 2 · Scale 2 · Pitch 2 · Level 2 |
+| Mix + Sync | Sub · Noise · Color · FB | Sync · X-Mod · Detune · PW 2 |
+| Modulation | MG Freq · Depth · Shape · PW | MG→Pitch · EG1→Pitch · HPF MG · HPF EG |
+| Patch | Preset · Rnd Patch · Mutate · Reset | Engine · Filter Rev · MS-10 Mode · Trigger |
+| Play | Portamento · Octave · M.Tune · Keys | Vel→Amp · MW→MG · MW→Filt · KeyTrack |
+| Patchbay | LPF EG/Ext · HPF EG/Ext · T.EXT · VCO Freq | Initial Gain · KBD CV · VCO 2 CV · Ext Sig |
+| Trig + S&H | EG1+2 Trig · EG1 Trig · PWM In · PWM Depth | S&H Rate · S&H Smooth · Filter Mode · Rnd Jacks |
+| ESP | Sig Lvl · Lo Cut · Hi Cut · To Mix | Pitch Mode · CV Adj · Pitch Slew · Threshold |
+| ESP Follow | Attack · Release · Gate Pol · Out Lvl | |
+| Machine | Drift · V1 Drift · V2 Drift · Thump | Bright · Bass |
 
 ## Patchbay (MS-20 input jacks)
 

@@ -7,7 +7,7 @@ Voice architecture: **Monophonic, last-note priority**. Voice state encapsulated
 `voice_t` for clean future polyphonic expansion (see `## Going polyphonic` below).
 
 ## Two engines
-`engine` (Patch menu) picks the sound engine. Both live in `src/dsp/aphex.c` and share
+`engine` (Patch page) picks the sound engine. Both live in `src/dsp/aphex.c` and share
 the module, the menus and the presets.
 - **Circuit** (default for new instances): the MS-10, the first MS-20 (REV.1, KORG-35
   filters) and the later MS-20 (REV.2, KLM-307 board, OTA filters, its own VCA). Each
@@ -61,10 +61,9 @@ docker run --rm -v "$PWD:/w" analog-audit bash /w/tests/run.sh
 REV.1 138, REV.2 155, MS-10 128, everything on 210 (REV.1) and 225 (REV.2), highest block 323, asleep 18.
 
 **New parameters**
-- `engine`, `keys` — Patch menu
-- `thump`, `bright`, `bass` — Modern page
-- `sh_rate`, `sh_smooth` — MG / ESP page
-- `v1_pwm_depth` — VCO 1+2 page
+- `engine` — Patch page; `keys` — Play page
+- `thump`, `bright`, `bass` — Machine page
+- `sh_rate`, `sh_smooth`, `v1_pwm_depth` — Trig + S&H page
 - Options appended to existing lists: noise `MS-20 Pink`; pitch mode `MS-20`;
   filter jacks `EG2 Amp`; Ext Sig `ESP Filter`; trigger jacks `MG Pulse`.
 
@@ -83,17 +82,18 @@ Player-facing differences between the engines are in `README.md`, under "Two eng
 - `.github/workflows/release.yml` — CI: verifies version, builds, releases, updates release.json
 - `design-spec.md` — original design (signal flow, patchbay model, page layout, presets, roadmap)
 
-## Pages (jog-wheel navigation, 8 knobs each)
-1. **Root / Patches** — Cutoff, Reso, Drive, Env→Filt, MG Rate, MG Depth, Glide, Volume
-   - Menu: Preset, Octave, Rnd Patch, Reset Patch, + page links
-2. **VCO 1** — Pitch, Fine, Wave, PW, Sub, PWM Rate, PWM Depth, Drift
-3. **VCO 2** — Pitch, Fine, Wave, PW, Sync (toggle), X-Mod, Detune, Drift
-4. **Mixer** — VCO1, VCO2, Sub, Ring, Noise, Color, ESP Aud, FB
-5. **Filter** — LPF Cut, LPF Reso, HPF Cut, HPF Reso, Env Amt, KeyTrack, Drive, Mode (HP+LP/LP/HP/Notch)
-6. **Envelopes** — E1 ADSR + E2 ADSR (8 knobs total)
-7. **MG / S&H** — Rate, Wave, Depth, Delay, S&H Rate, S&H Smooth, MW→MG, MW→Filt
-8. **ESP** — In Gain, Pitch Slew, Env Atk, Env Rel, Gate Thr, Aud Mix, Pitch Mode, Gate Pol
-9. **Patchbay** — 8 enum source selectors (menu) + 8 depth knobs
+## Pages (12, most played first)
+`tools/ui_pages.py` is the one place that holds the pages, the names, the cell labels and the
+buttons. Change it there, then run it: it writes `module.json` and the C copy of `ui_hierarchy`.
+`tests/ui_check.py` checks both, the help titles and `KNOB_NAMES_ROOT`. The table is in `README.md`.
+
+- Every parameter is on exactly one page, at most 8 per page: a ninth one spills onto a
+  half-empty second page. `v2_xmod` is on no page, it is the on / off view of `x_mod_amt`.
+- Two rows of 4. A group drawn as one picture (`GROUP`: envelopes, LPF) must stand side by
+  side on a row. The host does not wrap from the last page to the first.
+- `BUTTONS` are fired (`"access":"write"`), not turned. Only one-shots may be in that list.
+- Labels come from `chain_params`, which the host keeps until a power cycle. The order of
+  the pages comes live from the DSP.
 
 ## Patchbay (v0.2 — source-side jack model; Classic engine)
 The MS-20 patch panel works by routing one *source* into each *input jack* with
@@ -102,7 +102,7 @@ knobs feeding that input (HPF MG, LPF EG, VCO MIXER MG/T.EXT, etc.). Aphex
 v0.2 mirrors this: each jack is a single enum selector picking what's plugged
 into that input. Default value (index 0) = the hard-wired MS-20 routing.
 
-**Panel jacks (visible on Patchbay page, 8 knobs):**
+**Panel jacks (Patchbay page):**
 | Slot | Key | MS-20 jack |
 |------|-----|-----------|
 | 1 | `pb_kbd_cv` | KBD CV IN |
@@ -114,8 +114,8 @@ into that input. Default value (index 0) = the hard-wired MS-20 routing.
 | 7 | `pb_vco2_cv` | VCO 2 CV IN |
 | 8 | `pb_ext_sig` | EXT SIGNAL IN |
 
-**Menu jacks (Patchbay menu extras):**
-- `pb_pwm_in` — PWM IN (Kit-only feature; demoted to menu in FS-strict mode)
+**More jacks (Trig + S&H page):**
+- `pb_pwm_in` — PWM IN (Kit-only feature)
 - `pb_eg1_trig` — EG 1 TRIG IN (rising edge retriggers EG1)
 - `pb_eg12_trig` — EG 1+2 TRIG IN (rising edge retriggers both envelopes)
 
@@ -168,54 +168,19 @@ the primary path. New code uses the v0.2 source-side jack resolvers.
 - Same `k35_t` state struct layout as REV.1 (3 floats), so switching between
   revs at runtime is a single int dispatch — no state migration needed.
 
-License: MIT, both revs. Switch via `filter_rev` enum on Modern page.
+License: MIT, both revs. Switch via `filter_rev` enum on the Patch page.
 Reference for revisions: timstinchcombe.co.uk/synth/MS20_study.pdf.
 
-## Page layout (v0.2 — MS-faithful + Modern)
-9 pages: Aphex (root), VCO 1, VCO 2, Mixer, Filter, Envelopes, MG/ESP,
-Patchbay, Modern. After the post-MG-shape cleanup pass, **9 of 11 pages
-match the original MS-20 panel knob-for-knob** — only the Aphex (root)
-summary page and the Modern page are clearly Move/Aphex inventions.
-
-- **Aphex (root)**: 8 knobs (LPF Cut/Peak, HPF Cut/Peak, MG Freq/Depth,
-  M.Tune, Volume) — Move convention summary page, not an MS-20 panel section.
-  Menu: Preset, Octave, Portamento, Trigger (manual gate), Rnd/Reset Patch.
-- **VCO 1**: Scale (32'/16'/8'/4'), Wave (Tri/Saw/PW-Square/Noise), PW —
-  3 knobs, matches MS-20 spec exactly.
-- **VCO 2**: Scale (16'/8'/4'/2'), Pitch (±2 oct per MS-20 Kit spec),
-  Wave (Saw/Square/Pulse/Ring), Sync (slide switch), FM (slide switch — binary,
-  not depth) — 5 knobs. Sync and FM are Kit/M Kit features (not on the
-  original 1978 FS panel). PW is removed from the panel — no MS-20 ever had a
-  VCO 2 PW knob; pulse wave is fixed-narrow per spec. v2_pw is kept as a
-  Modern menu param for back-compat with old presets.
-  Menu: PW (Modern Kit-only extra), Detune (Aphex fine-detune extra).
-- **Mixer**: VCO 1 Level, VCO 2 Level, MG/T.EXT, EG1/EXT — 4 knobs, matches
-  the original MS-20's VCO MIXER column exactly. The two FREQ MOD attenuators
-  control how much the patchbay TOTAL and FREQ jacks (default = MG and EG1)
-  modulate BOTH VCOs' pitch. Independent from the HPF/LPF MG/EG knobs.
-  Menu extras (non-period): Sub, Ring, Noise, Color (white/pink), ESP Aud, FB.
-- **Filter**: HPF Cut/Peak/MG/EG and LPF Cut/Peak/MG/EG — 8 knobs (4 + 4),
-  matches MS-20's panel-side MG/T.EXT and EG2/EXT attenuators per filter.
-- **Envelopes**: EG1 D-A-R (3 knobs, sustain forced to max) + EG2 H-A-D-S-R
-  (5 knobs, 20s hold range) = 8 knobs, matches MS-20 spec exactly.
-  Circuit engine: HOLD runs after the key is released (Classic delays the start).
-- **MG/ESP**: 2 MG (Freq, Shape) + 5 ESP (Sig Lvl, Lo Cut, Hi Cut, Threshold,
-  CV Adj) = 7 knobs, matches MS-20 panel for both sections combined.
-  Menu extras: MG PW, MG Depth (global scaler), ESP Pitch Slew, Env Atk/Rel,
-  Aud Mix, Pitch Mode, Gate Pol.
-- **Patchbay**: 8 input-jack source selectors on the panel:
-  KBD CV In, T.EXT, VCO Freq, HPF Ext, LPF Ext, Initial Gain, **VCO 2 CV**, Ext Sig.
-  Source-side model — each row picks what's plugged into one MS-20 input jack.
-  Default value (index 0) = the hard-wired MS-20 routing. Attenuation lives
-  in panel knobs (HPF MG, LPF EG, etc.) per the original semantic.
-  Menu extras: PWM In (Kit-only), EG 1 Trig In, EG 1+2 Trig In (rising-edge
-  retrigger of envelopes per MS-20 FS panel jacks).
-- **Modern**: Drift, Drive, KeyTrack, Filter Rev, MS-10 Mode, V1 Drift,
-  MW→MG, MW→Filt — 8 knobs, all non-period-correct extras.
-  Menu: V2 Drift, Filter Mode (HP+LP/LP only/HP only/Notch), X-Mod Amt.
+## What is period-correct
+On the MS-20 panel: the VCO scales, waves, PW 1, Pitch 2, the two levels, MG>Pitch and EG1>Pitch
+(the MG/T.EXT and EG1/EXT attenuators), HPF and LPF Cut / Peak / MG / EG, EG1 D-A-R, EG2 H-A-D-S-R,
+MG Freq and Shape, the ESP knobs (Sig Lvl, Lo Cut, Hi Cut, Threshold, CV Adj), Portamento, M.Tune
+and the jacks. Sync and FM (X-Mod) and the PWM In jack are Kit features. The rest is Aphex: Sub, separate Noise,
+Color, FB, Detune, PW 2, Drive, KeyTrack, Vel>Amp, wheel routes, S&H Rate / Smooth, Machine page.
+HOLD runs after the key is released in Circuit; Classic delays the start.
 
 ## VCO Master FREQ MOD attenuators (Classic engine)
-The Mixer page slots 3-4 (`vco_mg`, `vco_eg`) are the panel attenuators that
+The Modulation page knobs `vco_mg` and `vco_eg` are the panel attenuators that
 sit at the bottom of the original MS-20's VCO MIXER column — labeled
 **MG/T.EXT** and **EG1/EXT** on the silkscreen. They scale the patchbay
 TOTAL and FREQ jack signals on their way to BOTH VCOs' pitch input.
@@ -255,15 +220,14 @@ The MS-20 MG is a single LFO with **two simultaneous outputs** that are
   - `1` = narrow pulse (~5% duty)
   - independent from `mg_shape` — both signals run concurrently.
 
-`mg_shape` is exposed on the MG/ESP page as the "MG Shape" knob (slot 2,
-replacing the old discrete `mg_wave` enum). `mg_pw` is settable via menu
-(non-knob param) to keep the panel matching the MS-20's single rotary look.
+`mg_shape` (replacing the old discrete `mg_wave` enum) and `mg_pw` are on the
+Modulation page.
 
 The discrete `mg_wave` enum still works as a back-compat input — old presets
 with "Tri"/"Saw"/"Square"/"Rev-Saw" map to the corresponding `mg_shape`
 positions automatically.
 
-## MS-10 Mode (Modern page toggle; Classic engine)
+## MS-10 Mode (Patch page toggle; Classic engine)
 When `ms10_mode=On`, Aphex collapses to the MS-10 layout:
 - VCO 2 contribution silenced
 - HPF bypassed (MS-10 has only LPF)
@@ -300,8 +264,8 @@ When `ms10_mode=On`, Aphex collapses to the MS-10 layout:
   Move's ARM64 (well within budget).
 
 ## Factory presets
-**41 presets** (Init + 40 character patches), accessible via the Preset menu on
-the root page. `PRESET_NAMES` / `PRESET_COUNT` in `aphex.c` and the `preset`
+**41 presets** (Init + 40 character patches), accessible via the Preset knob on
+the Patch page. `PRESET_NAMES` / `PRESET_COUNT` in `aphex.c` and the `preset`
 enum in `module.json` are the source of truth and MUST stay in sync. Each
 `apply_preset_*` calls `apply_init_preset()` first, then overrides only what
 defines its character.

@@ -1987,24 +1987,13 @@ static void set_param(void *instance, const char *key, const char *val) {
     }
 }
 
-/* Knob name labels per page */
-/* Knob name labels per page. Match the merged-page layout in module.json:
- *   Root  = Cutoff/Reso/Drive/Env→Filt/MG Rate/MG Depth/M.Tune/Volume
- *   VCO   = V1 Pitch/V1 Wave/V1 PW/V2 Pitch/V2 Wave/V2 PW/V2 Detune/V2 Sync
- *   Mixer = unchanged
- *   Filter (8 = MS-20 layout) = HPF Cut/Peak/MG/EG · LPF Cut/Peak/MG/EG
- *   Env   (8 = MS-20 DAR + HADSR) = E1 Dly/Atk/Rel · E2 Hold/Atk/Dcy/Sus/Rel
- *   MG/ESP merged: MG Freq/MG Wave/MG Depth · ESP Lvl/Lo/Hi/Thr/CV Adj
- *   Patch: 8 source selectors (no depth)
- *   Modern: Drift/Drive/KeyTrack/Filter Rev/Sub Lvl/X-Mod/MW→MG/MW→Filt */
 /* Per-page knob overlay names. Only ROOT is consumed by the C-side knob_N_name
  * handler below; sub-page knob labels come from module.json's "name" fields and
  * are rendered by the Schwung UI engine directly. */
 /* Root-knob popup labels for the legacy knob_N_name/value path (Master FX
  * dispatch fallback). MUST stay in the same order as the root.knobs[] array
- * in ui_hierarchy. After the menu restructure (Signal-style root with
- * lpf/hpf/mg×2 + drive + volume) slot 6 changed from M.Tune to Drive. */
-static const char *KNOB_NAMES_ROOT[8] = {"LPF Cut","LPF Peak","HPF Cut","HPF Peak","MG Freq","MG Depth","Drive","Volume"};
+ * in ui_hierarchy (tools/ui_pages.py); tests/ui_check.py compares them. */
+static const char *KNOB_NAMES_ROOT[8] = {"LPF Cut","LPF Peak","LPF EG","LPF MG","HPF Cut","HPF Peak","Drive","Volume"};
 
 static int get_param(void *instance, const char *key, char *buf, int buf_len) {
     synth_t *inst = (synth_t *)instance;
@@ -2016,12 +2005,11 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
         if (idx < 0 || idx >= 8) return 0;
         if (is_value) {
             /* Same order as root.knobs[] in ui_hierarchy and KNOB_NAMES_ROOT[]
-             * above. All 8 values are 0..1 normalized → display as integer
-             * percent. (After the menu restructure, M.Tune was moved to the
-             * Patch sub-page and Drive took its slot.) */
+             * above. All 8 are shown as a whole percentage (EG and MG go
+             * below zero). */
             const float *vals[8] = {
-                &inst->lpf_cut, &inst->lpf_reso, &inst->hpf_cut, &inst->hpf_reso,
-                &inst->p_mg_rate, &inst->p_mg_depth, &inst->p_drive, &inst->p_volume
+                &inst->lpf_cut, &inst->lpf_reso, &inst->lpf_eg_int, &inst->lpf_mg_int,
+                &inst->hpf_cut, &inst->hpf_reso, &inst->p_drive, &inst->p_volume
             };
             return snprintf(buf, buf_len, "%d%%", (int)(*vals[idx] * 100));
         } else {
@@ -2037,68 +2025,47 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
      * handler the chain host's getComponentHierarchy() returns nothing and
      * the slot opens to a "No presets" preset browser instead of the menu.
      *
-     * Layout: root is navigation-only (Signal-style), 8 perf knobs map to
-     * the 8 encoders. "Patch" is a sub-page containing preset selection,
-     * triggers, octave/tuning. Matches the menu pattern of other Schwung
-     * synths (Signal, Denis, Essaim). */
+     * The text below is written by tools/ui_pages.py, which holds the pages in
+     * one place: change them there. */
     if (EQ(key, "ui_hierarchy")) {
         return snprintf(buf, buf_len,
             "{\"modes\":null,\"levels\":{"
-              "\"root\":{"
-                "\"name\":\"Aphex\","
-                "\"knobs\":[\"lpf_cut\",\"lpf_reso\",\"hpf_cut\",\"hpf_reso\",\"mg_freq\",\"mg_depth\",\"drive\",\"volume\"],"
-                "\"params\":["
-                  "{\"level\":\"patch\",\"label\":\"Patch\"},"
-                  "{\"level\":\"vcos\",\"label\":\"VCO 1+2\"},"
-                  "{\"level\":\"mixer\",\"label\":\"Mixer\"},"
-                  "{\"level\":\"filter\",\"label\":\"Filter\"},"
-                  "{\"level\":\"env\",\"label\":\"Envelopes\"},"
-                  "{\"level\":\"mg_esp\",\"label\":\"MG / ESP\"},"
-                  "{\"level\":\"patchbay\",\"label\":\"Patchbay\"},"
-                  "{\"level\":\"modern\",\"label\":\"Modern\"}"
-                "]"
-              "},"
-              "\"patch\":{"
-                "\"name\":\"Patch\","
-                "\"knobs\":[\"preset\",\"rnd_patch\",\"mutate\",\"rnd_mod\",\"reset_patch\",\"octave\",\"master_tune\",\"portamento\"],"
-                "\"params\":[\"preset\",\"rnd_patch\",\"mutate\",\"rnd_mod\",\"reset_patch\",\"octave\",\"master_tune\",\"portamento\",\"trigger\",\"engine\",\"keys\"]"
-              "},"
-              "\"vcos\":{"
-                "\"name\":\"VCO 1+2\","
-                "\"knobs\":[\"v1_wave\",\"v2_wave\",\"v1_pw\",\"v2_fine\",\"v1_pitch\",\"v2_pitch\",\"portamento\",\"master_tune\"],"
-                "\"params\":[\"v1_wave\",\"v2_wave\",\"v1_pw\",\"v2_fine\",\"v1_pitch\",\"v2_pitch\",\"portamento\",\"master_tune\",\"v2_sync\",\"v2_xmod\",\"v1_pwm_depth\"]"
-              "},"
-              "\"mixer\":{"
-                "\"name\":\"Mixer\","
-                "\"knobs\":[\"mix_v1\",\"mix_v2\",\"vco_mg\",\"vco_eg\",\"mix_esp\",\"mix_sub\",\"mix_noise\",\"mix_fb\"],"
-                "\"params\":[\"mix_v1\",\"mix_v2\",\"vco_mg\",\"vco_eg\",\"mix_esp\",\"mix_sub\",\"mix_noise\",\"noise_color\",\"mix_fb\"]"
-              "},"
-              "\"filter\":{"
-                "\"name\":\"Filter\","
-                "\"knobs\":[\"hpf_cut\",\"hpf_reso\",\"hpf_mg\",\"hpf_eg\",\"lpf_cut\",\"lpf_reso\",\"lpf_mg\",\"lpf_eg\"],"
-                "\"params\":[\"hpf_cut\",\"hpf_reso\",\"hpf_mg\",\"hpf_eg\",\"lpf_cut\",\"lpf_reso\",\"lpf_mg\",\"lpf_eg\",\"filter_rev\"]"
-              "},"
-              "\"env\":{"
-                "\"name\":\"Envelopes\","
-                "\"knobs\":[\"e1_delay\",\"e1_atk\",\"e1_rel\",\"e2_hold\",\"e2_atk\",\"e2_dcy\",\"e2_sus\",\"e2_rel\"],"
-                "\"params\":[\"e1_delay\",\"e1_atk\",\"e1_rel\",\"e2_hold\",\"e2_atk\",\"e2_dcy\",\"e2_sus\",\"e2_rel\"]"
-              "},"
-              "\"mg_esp\":{"
-                "\"name\":\"MG / ESP\","
-                "\"knobs\":[\"mg_freq\",\"mg_shape\",\"esp_in_gain\",\"esp_lo_cut\",\"esp_hi_cut\",\"esp_cv_adj\",\"esp_threshold\",\"mg_pw\"],"
-                "\"params\":[\"mg_freq\",\"mg_shape\",\"esp_in_gain\",\"esp_lo_cut\",\"esp_hi_cut\",\"esp_cv_adj\",\"esp_threshold\",\"mg_depth\",\"mg_pw\",\"sh_rate\",\"sh_smooth\",\"esp_pitch_slew\",\"esp_env_atk\",\"esp_env_rel\",\"esp_aud_mix\",\"esp_pitch_mode\",\"esp_gate_pol\"]"
-              "},"
-              "\"patchbay\":{"
-                "\"name\":\"Patchbay\","
-                "\"knobs\":[\"pb_kbd_cv\",\"pb_total\",\"pb_freq\",\"pb_hpf_cv\",\"pb_lpf_cv\",\"pb_vca_in\",\"pb_vco2_cv\",\"pb_ext_sig\"],"
-                "\"params\":[\"pb_kbd_cv\",\"pb_total\",\"pb_freq\",\"pb_hpf_cv\",\"pb_lpf_cv\",\"pb_vca_in\",\"pb_vco2_cv\",\"pb_ext_sig\",\"pb_pwm_in\",\"pb_eg1_trig\",\"pb_eg12_trig\"]"
-              "},"
-              "\"modern\":{"
-                "\"name\":\"Modern\","
-                "\"knobs\":[\"drift\",\"drive\",\"key_track\",\"ms10_mode\",\"v1_drift\",\"v2_drift\",\"mw_mg\",\"mw_filt\"],"
-                "\"params\":[\"drift\",\"drive\",\"key_track\",\"ms10_mode\",\"v1_drift\",\"v2_drift\",\"mw_mg\",\"mw_filt\",\"filter_mode\",\"x_mod_amt\",\"v2_pw\",\"v2_detune\",\"vel_amt\",\"thump\",\"bright\",\"bass\"]"
-              "}"
-            "}}");
+              "\"root\":{\"name\":\"Aphex\","
+                "\"knobs\":[\"lpf_cut\",\"lpf_reso\",\"lpf_eg\",\"lpf_mg\",\"hpf_cut\",\"hpf_reso\",\"drive\",\"volume\"],"
+                "\"params\":[{\"level\":\"env\",\"label\":\"Envelopes\"},{\"level\":\"vcos\",\"label\":\"VCO 1+2\"},{\"level\":\"mixer\",\"label\":\"Mix + Sync\"},{\"level\":\"mg\",\"label\":\"Modulation\"},{\"level\":\"patch\",\"label\":\"Patch\"},{\"level\":\"play\",\"label\":\"Play\"},{\"level\":\"patchbay\",\"label\":\"Patchbay\"},{\"level\":\"jacks\",\"label\":\"Trig + S&H\"},{\"level\":\"esp\",\"label\":\"ESP\"},{\"level\":\"esp2\",\"label\":\"ESP Follow\"},{\"level\":\"unit\",\"label\":\"Machine\"}]},"
+              "\"env\":{\"name\":\"Envelopes\","
+                "\"knobs\":[\"e2_atk\",\"e2_dcy\",\"e2_sus\",\"e2_rel\",\"e1_atk\",\"e1_rel\",\"e1_delay\",\"e2_hold\"],"
+                "\"params\":[\"e2_atk\",\"e2_dcy\",\"e2_sus\",\"e2_rel\",\"e1_atk\",\"e1_rel\",\"e1_delay\",\"e2_hold\"]},"
+              "\"vcos\":{\"name\":\"VCO 1+2\","
+                "\"knobs\":[\"v1_wave\",\"v1_pitch\",\"v1_pw\",\"mix_v1\",\"v2_wave\",\"v2_pitch\",\"v2_fine\",\"mix_v2\"],"
+                "\"params\":[\"v1_wave\",\"v1_pitch\",\"v1_pw\",\"mix_v1\",\"v2_wave\",\"v2_pitch\",\"v2_fine\",\"mix_v2\"]},"
+              "\"mixer\":{\"name\":\"Mix + Sync\","
+                "\"knobs\":[\"mix_sub\",\"mix_noise\",\"noise_color\",\"mix_fb\",\"v2_sync\",\"x_mod_amt\",\"v2_detune\",\"v2_pw\"],"
+                "\"params\":[\"mix_sub\",\"mix_noise\",\"noise_color\",\"mix_fb\",\"v2_sync\",\"x_mod_amt\",\"v2_detune\",\"v2_pw\"]},"
+              "\"mg\":{\"name\":\"Modulation\","
+                "\"knobs\":[\"mg_freq\",\"mg_depth\",\"mg_shape\",\"mg_pw\",\"vco_mg\",\"vco_eg\",\"hpf_mg\",\"hpf_eg\"],"
+                "\"params\":[\"mg_freq\",\"mg_depth\",\"mg_shape\",\"mg_pw\",\"vco_mg\",\"vco_eg\",\"hpf_mg\",\"hpf_eg\"]},"
+              "\"patch\":{\"name\":\"Patch\","
+                "\"knobs\":[\"preset\",\"rnd_patch\",\"mutate\",\"reset_patch\",\"engine\",\"filter_rev\",\"ms10_mode\",\"trigger\"],"
+                "\"params\":[\"preset\",\"rnd_patch\",\"mutate\",\"reset_patch\",\"engine\",\"filter_rev\",\"ms10_mode\",\"trigger\"]},"
+              "\"play\":{\"name\":\"Play\","
+                "\"knobs\":[\"portamento\",\"octave\",\"master_tune\",\"keys\",\"vel_amt\",\"mw_mg\",\"mw_filt\",\"key_track\"],"
+                "\"params\":[\"portamento\",\"octave\",\"master_tune\",\"keys\",\"vel_amt\",\"mw_mg\",\"mw_filt\",\"key_track\"]},"
+              "\"patchbay\":{\"name\":\"Patchbay\","
+                "\"knobs\":[\"pb_lpf_cv\",\"pb_hpf_cv\",\"pb_total\",\"pb_freq\",\"pb_vca_in\",\"pb_kbd_cv\",\"pb_vco2_cv\",\"pb_ext_sig\"],"
+                "\"params\":[\"pb_lpf_cv\",\"pb_hpf_cv\",\"pb_total\",\"pb_freq\",\"pb_vca_in\",\"pb_kbd_cv\",\"pb_vco2_cv\",\"pb_ext_sig\"]},"
+              "\"jacks\":{\"name\":\"Trig + S&H\","
+                "\"knobs\":[\"pb_eg12_trig\",\"pb_eg1_trig\",\"pb_pwm_in\",\"v1_pwm_depth\",\"sh_rate\",\"sh_smooth\",\"filter_mode\",\"rnd_mod\"],"
+                "\"params\":[\"pb_eg12_trig\",\"pb_eg1_trig\",\"pb_pwm_in\",\"v1_pwm_depth\",\"sh_rate\",\"sh_smooth\",\"filter_mode\",\"rnd_mod\"]},"
+              "\"esp\":{\"name\":\"ESP\","
+                "\"knobs\":[\"esp_in_gain\",\"esp_lo_cut\",\"esp_hi_cut\",\"mix_esp\",\"esp_pitch_mode\",\"esp_cv_adj\",\"esp_pitch_slew\",\"esp_threshold\"],"
+                "\"params\":[\"esp_in_gain\",\"esp_lo_cut\",\"esp_hi_cut\",\"mix_esp\",\"esp_pitch_mode\",\"esp_cv_adj\",\"esp_pitch_slew\",\"esp_threshold\"]},"
+              "\"esp2\":{\"name\":\"ESP Follow\","
+                "\"knobs\":[\"esp_env_atk\",\"esp_env_rel\",\"esp_gate_pol\",\"esp_aud_mix\"],"
+                "\"params\":[\"esp_env_atk\",\"esp_env_rel\",\"esp_gate_pol\",\"esp_aud_mix\"]},"
+              "\"unit\":{\"name\":\"Machine\","
+                "\"knobs\":[\"drift\",\"v1_drift\",\"v2_drift\",\"thump\",\"bright\",\"bass\"],"
+                "\"params\":[\"drift\",\"v1_drift\",\"v2_drift\",\"thump\",\"bright\",\"bass\"]}}}");
     }
 
     /* Floats — root */
