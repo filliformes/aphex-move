@@ -77,7 +77,7 @@ typedef struct {
     float level, level_to;
     float vel, vel_db;
     int   trig_btn, trig_hold, gate1, gate12;
-    float heat, heat_to; int heat_n; ms_rng_t rng;                  /* slow walk of the temperature, K */
+    float heat, heat_to, heat_set; int heat_n; ms_rng_t rng;                  /* slow walk of the temperature, K */
     float walk1, walk2, walk1_to, walk2_to;
     float bend;                                                     /* semitones */
     float fade;                                                     /* after a change of filter board: 0 to 1 in 10 ms */
@@ -378,7 +378,7 @@ static inline int ms_engine_render(ms_engine_t *e, const ms_patch_t *p, const fl
     int turn = memcmp(&e->p, p, sizeof *p) != 0;
     if (turn) { if (p->unit != e->p.unit) ms_engine_unit(e, p->unit); if (memcmp(&e->p.jack, &p->jack, sizeof p->jack) || p->mix_esp != e->p.mix_esp) ms_engine_wake(e); e->p = *p; }
     ms_engine_walk(e);
-    if (turn || (e->p.drift > 0.0f && (e->heat_n & 255) == 0)) { e->bend = bend; ms_engine_set(e); }         /* the filters and the VCA hear the room every 0.7 s */
+    if (turn || fabsf(e->heat - e->heat_set) > 0.04f) { e->bend = bend; e->heat_set = e->heat; ms_engine_set(e); }         /* the filters and the VCA follow the room by steps of 1 cent */
     else if (bend != e->bend || (e->p.drift > 0.0f && (e->heat_n & 31) == 0)) { e->bend = bend; ms_engine_set_pitch(e); }
     if (e->audio.todo) ms_audio_build(&e->audio, 4);
 
