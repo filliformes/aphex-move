@@ -94,6 +94,18 @@ static inline float ms_gauss(ms_rng_t *r) {
     return a;                                    /* sum of three uniforms of variance 1/3 */
 }
 
+/* What a saw core tells the waveshapers about one 88.2 kHz sample. The real ramp FALLS from `top` by `pp` volts, then jumps back up.
+ * Comparators and folds are placed on this straight ramp, at their own exact time, never on the smoothed saw. */
+typedef struct {
+    float ph;     /* share of the ramp already fallen at the START of the sample, 0..1 (0 = just reset, at the top) */
+    float dph;    /* how much of the ramp this sample covers if nothing resets it */
+    float tr;     /* instant of the reset (own or by sync) inside the sample, 0..1; 2 = no reset in this sample */
+    float ph_tr;  /* share fallen just before that reset (1 for its own reset, less for a sync reset); 0 when there is none */
+    float top;    /* volts at the top of the ramp, minus the sag of the coupling capacitor (C1, C12) */
+    float pp;     /* height of the ramp in volts */
+    float saw;    /* finished band-limited saw at node 10 or 11, volts; its latency is given by the pitch section */
+} ms_ramp_t;
+
 /* 88.2 -> 44.1 kHz. Two paths of all-passes (elliptic half-band, 7 coefficients): flat to 19.5 kHz, -79 dB from 24.6 kHz. */
 #define MS_HB_N 7
 static const float ms_hb_c[MS_HB_N] = { 0.061330312f, 0.218286916f, 0.412658581f, 0.59520163f, 0.744016175f, 0.859695844f, 0.954705465f };
