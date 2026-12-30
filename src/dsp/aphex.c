@@ -40,6 +40,7 @@
 #include "k35_ota.h"
 #include "yin.h"
 #include "drift.h"
+#include "ui_params.h"
 #include "ms20/ms_engine.h"   /* the circuit engine: MS-10, MS-20 REV.1 and REV.2 from the service manuals */
 
 #define SAMPLE_RATE 44100.0f
@@ -2027,6 +2028,16 @@ static int get_param(void *instance, const char *key, char *buf, int buf_len) {
      *
      * The text below is written by tools/ui_pages.py, which holds the pages in
      * one place: change them there. */
+    /* The full parameter list. Without it the host serves its own copy of the one
+     * in module.json, which keeps only the name, the type, the range and the
+     * options: short names, buttons and pictures are lost. If the buffer is too
+     * small, say so (-1) and the host falls back to that copy. */
+    if (EQ(key, "chain_params")) {
+        const int n = (int)sizeof(APHEX_CHAIN_PARAMS);      /* with its final zero */
+        if (n > buf_len) return -1;
+        memcpy(buf, APHEX_CHAIN_PARAMS, (size_t)n);
+        return n - 1;
+    }
     if (EQ(key, "ui_hierarchy")) {
         return snprintf(buf, buf_len,
             "{\"modes\":null,\"levels\":{"

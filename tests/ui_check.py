@@ -11,6 +11,7 @@ if len(used) != len(set(used)) or set(used) | set(ui_pages.SAME) != set(P): prin
 if any(W[k] != C[k] or W[k] != J[k] or len(W[k]['knobs']) > 8 for k in W): print('FAIL run tools/ui_pages.py'); bad += 1
 R = re.findall(r'"([^"]*)"', re.search(r'KNOB_NAMES_ROOT\[8\] = \{(.*?)\}', c).group(1))
 if R != [P[q]['name'] for q in W['root']['knobs']]: print('FAIL KNOB_NAMES_ROOT', R); bad += 1
+if open('src/dsp/ui_params.h', encoding='utf8').read() != ui_pages.params_h(m['chain_params']): print('FAIL ui_params.h: run tools/ui_pages.py'); bad += 1
 H = json.load(open('src/help.json', encoding='utf8'))['children']
 if any(len(l) > 21 for h in H for l in h['lines']) or [h['title'] for h in H][2:] != ['Main'] + [v['name'] for v in list(W.values())[1:]]: print('FAIL help.json'); bad += 1
 for k in C:

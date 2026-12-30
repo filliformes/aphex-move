@@ -1,4 +1,5 @@
 """ui_pages.py : the pages of Aphex, in one place. Writes them into src/module.json and into get_param("ui_hierarchy") of src/dsp/aphex.c, which must agree.
+Also writes src/dsp/ui_params.h, the text of get_param("chain_params"): left to itself the host rebuilds that list and drops short names, buttons and pictures.
 The host shows one page per level, 8 knobs in two rows of 4, in this order, and does not wrap: what is played most comes first. A level with more than 8
 parameters spills onto a half-empty second page, so none has. Run from the repo, then tests/ui_check.py. Author: Filliformes, MIT"""
 import json, re
@@ -41,6 +42,12 @@ def c_text(t):
         end = ',' if i < len(L) - 1 else '}}'; J = lambda x: e(json.dumps(x, separators=(',', ':'), ensure_ascii=False))
         out += ['              "\\"%s\\":{\\"name\\":%s,"' % (k, J(v['name'])), '                "\\"knobs\\":%s,"' % J(v['knobs']), '                "\\"params\\":%s}%s"' % (J(v['params']), end)]
     return '\n'.join(out)
+def params(cp): return [{k: v for k, v in c.items() if k != 'description'} for c in cp]          # what the DSP serves: the file, less the descriptions
+def params_h(cp):
+    out = ['/* Written by tools/ui_pages.py from src/module.json: do not edit. The host asks for it as "chain_params". */', 'static const char APHEX_CHAIN_PARAMS[] =']; L = params(cp)
+    for i, c in enumerate(L):
+        s = json.dumps(c, separators=(',', ':'), ensure_ascii=False).replace('\\', '\\\\').replace('"', '\\"'); out.append('    "%s%s%s"' % ('[' if i == 0 else '', s, ',' if i < len(L) - 1 else ']'))
+    return '\n'.join(out) + ';\n'
 if __name__ == '__main__':
     t = tree(); used = [q for v in t['levels'].values() for q in v['knobs']]
     p = 'src/module.json'; m = open(p, encoding='utf8', newline='').read(); nl = '\r\n' if '\r\n' in m else '\n'; m = m.replace('\r\n', '\n')
@@ -64,6 +71,7 @@ if __name__ == '__main__':
         assert c['key'] not in WORDS or len(WORDS[c['key']]) == len(c['options']), c['key']
         for s in ('short_name', 'viz', 'access'): assert (s in c) == (c['key'] in dict(short_name=SHORT, viz=GROUP, access=BUTTONS)[s]), (c['key'], s)
     open(p, 'w', encoding='utf8', newline='').write(m.replace('\n', nl))
+    open('src/dsp/ui_params.h', 'w', encoding='utf8', newline='\n').write(params_h(json.loads(m)['capabilities']['chain_params']))
     p = 'src/dsp/aphex.c'; s = open(p, encoding='utf8').read(); a = s.index('            "{\\"modes\\":null'); b = s.index(');', a)
     open(p, 'w', encoding='utf8', newline='\n').write(s[:a] + c_text(t) + s[b:])
     print('%d pages, %d parameters' % (len(PAGES), len(used)))

@@ -72,4 +72,6 @@ if __name__ == '__main__':
     out(b == ('0.7800', '0.4000') and s.get('lpf_cut') == '0.7700' and s.get('lpf_reso') == a, 'each engine keeps its own version of the patch', (a, b, s.get('lpf_cut')))
     s = Synth(SO); s.set('drift', 0.0); s.on(48, 100); s.render(200); s.on(55, 100); s.render(200); s.off(55); s.render(150); f = pitch(s.render(170)[:, 0], 60, 800); out(abs(cents(f, 130.81)) < 25 or abs(cents(f, 261.6)) < 25, 'a held note comes back when the second is released, Hz', '%.1f' % f)
     s = Synth(SO); s.on(48, 100); s.render(100); s.off(48); s.render(1200); y = s.render(50); s.on(48, 100); z = s.render(80); out(np.abs(y).max() == 0 and rms(z) > 1e-3, 'sleeps in silence and wakes on a note')
+    s = Synth(SO); b = C.create_string_buffer(65536); n = s.api.get(s.i, b'chain_params', b, 65536); L = [{k: v for k, v in c.items() if k != 'description'} for c in CP]
+    out(n == len(b.value) and json.loads(b.value) == L, 'the module serves its whole parameter list, bytes', n); out(s.api.get(s.i, b'chain_params', b, n) == -1 and s.api.get(s.i, b'chain_params', b, n + 1) == n, 'or nothing, when the buffer is too small')
     print('FAILED: %d' % fails if fails else 'all passed'); raise SystemExit(fails > 0)

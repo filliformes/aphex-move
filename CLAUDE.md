@@ -84,7 +84,7 @@ Player-facing differences between the engines are in `README.md`, under "Two eng
 
 ## Pages (12, most played first)
 `tools/ui_pages.py` is the one place that holds the pages, the names, the cell labels and the
-buttons. Change it there, then run it: it writes `module.json` and the C copy of `ui_hierarchy`.
+buttons. Change it there, then run it: it writes `module.json`, the C copy of `ui_hierarchy` and `ui_params.h`.
 `tests/ui_check.py` checks both, the help titles and `KNOB_NAMES_ROOT`. The table is in `README.md`.
 
 - Every parameter is on exactly one page, at most 8 per page: a ninth one spills onto a
@@ -92,8 +92,12 @@ buttons. Change it there, then run it: it writes `module.json` and the C copy of
 - Two rows of 4. A group drawn as one picture (`GROUP`: envelopes, LPF) must stand side by
   side on a row. The host does not wrap from the last page to the first.
 - `BUTTONS` are fired (`"access":"write"`), not turned. Only one-shots may be in that list.
-- Labels come from `chain_params`, which the host keeps until a power cycle. The order of
-  the pages comes live from the DSP.
+- Pages and labels both come live from the DSP: `get_param("ui_hierarchy")` and
+  `get_param("chain_params")` (`src/dsp/ui_params.h`, written by the same tool). Without the
+  second one the host serves its own copy of `module.json`, which keeps only name, type, range
+  and options: short names, buttons and pictures vanish without a word (2026-12-30). To see what
+  the running synth serves: `http://move.local:7700/api/controls/params?slot=3&comp=synth`
+  (slots count from 0; add `&doc=ui_hierarchy` for the pages).
 
 ## Patchbay (v0.2 — source-side jack model; Classic engine)
 The MS-20 patch panel works by routing one *source* into each *input jack* with
@@ -295,8 +299,8 @@ Distribution (inspired by Korg Collection MS-20 V2 and Arturia MS-20 V):
 - Enum `set_param` accepts both string name and numeric index (we use `parse_enum`)
 - module.json changes (chain_params, ui_hierarchy) require **power cycling the Move** to
   reload — re-adding the module from a slot only reloads the .so
-- The `ui_hierarchy` in module.json is what the Shadow UI uses — we do NOT also return
-  it from `get_param` (sound generators use module.json hierarchy + chain_params)
+- For a sound generator the host reads `ui_hierarchy` and `chain_params` from `get_param`;
+  the copies in module.json are the fallback (see "Pages")
 - Per-sample modulation for filter cutoff and pitch — per-block staircase artifacts
   are audible at any LFO rate above ~30Hz (per Denis lessons)
 - All filter cutoff smoothing at ~20ms (`SMOOTH = 0.135`)
