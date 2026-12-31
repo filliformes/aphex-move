@@ -22,8 +22,8 @@ Korg-35 filter. Two oscillators feed a drive stage into an HPF→LPF cascade —
 place where the MS-20 magic lives — with a semi-modular patchbay and ESP modeled on
 the original hardware's ergonomics.
 
-Voice state is fully encapsulated for a clean polyphonic expansion later; v0.1.0 is
-mono, last-note priority.
+Aphex is mono, last-note priority. Voice state is fully encapsulated for a clean
+polyphonic expansion later.
 
 ## Features
 
@@ -156,7 +156,7 @@ the Mixer and out through the Korg-35 filter for the iconic MS-20 external-audio
 
 ## Installation
 
-### From the Schwung Manager (recommended, once in the catalog)
+### From the Schwung Manager (recommended)
 1. In Schwung Manager, refresh the catalog.
 2. Find **Aphex** under sound generators and click Install.
 3. **Power-cycle the Move** so the host loads the new `module.json`.
